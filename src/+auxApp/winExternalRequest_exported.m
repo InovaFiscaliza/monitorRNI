@@ -113,7 +113,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                         switch eventName
                             % winMonitorRNI >> auxApp.winExternalRequest
                             case {'onFileListAdded', 'onFileListRemoved', 'onFileListUnmerged', 'onFileListMerged', 'onProjectRestart', 'onProjectLoad'}
-                                app.measData = getFullEMFieldData(app.projectData, app.mainApp.measData);
+                                app.measData = app.mainApp.measData;
                                 buildFileLocationTree(app)
 
                                 if ~isempty(app.measData)
@@ -588,7 +588,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             
             try
                 app.projectData = mainApp.projectData;
-                app.measData    = getFullEMFieldData(app.projectData, mainApp.measData);
+                app.measData    = mainApp.measData;
 
                 appEngine.boot(app, app.Role, mainApp)
             catch ME

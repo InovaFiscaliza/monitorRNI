@@ -22,12 +22,9 @@ classdef Project < model.ProjectCommon
     %   |   └── updateAnalysis
     %   ├── syncAnnotationTable
     %   ├── updateAnalysis
-    %   |   |── getFullEMFieldData
     %   |   |── updateStationTableAnalysis
     %   |   |── updatePointsTableAnalysis
     %   |   └── restart
-    %   ├── getFullEMFieldData
-    %   |   └── getManualEMFieldData
     %   ├── updateSelectedListOfLocations
     %   ├── addAutomaticLocations
     %   ├── delLocationCache
@@ -40,17 +37,7 @@ classdef Project < model.ProjectCommon
     %   │   └── initialization (SuperClass)
     %   ├── updateStationTableAnalysis
     %   |   └── getFullListOfLocation
-    %   ├── updatePointsTableAnalysis
-    %   └── getManualEMFieldData
-
-
-    properties (Access = private)
-        %-----------------------------------------------------------------%
-        % Cache dos objetos EMFieldData derivados de "manualMeasurement", 
-        % recriado apenas quando a tabela de origem é alterada.
-        manualEMFieldData       = model.EMFieldData.empty
-        manualEMFieldDataSource = []
-    end
+    %   └── updatePointsTableAnalysis
 
 
     methods
@@ -122,7 +109,6 @@ classdef Project < model.ProjectCommon
             % O hash considera o que de fato é salvo, de modo que dados não 
             % exportados sejam sinalizados como alteração pendente.
             prjModules = obj.modules;
-            EMFieldObj = EMFieldObj(~model.EMFieldData.isManualInsertion(EMFieldObj));
             EMFieldObj = EMFieldObj(ismember({EMFieldObj.Location}, reportLocations));
 
             if strcmp(context, 'MONITORINGPLAN')
@@ -249,18 +235,14 @@ classdef Project < model.ProjectCommon
 
                         % Pode ocorrer uma coincidência de fluxos que compõem
                         % o projeto e fluxos já lidos. Se evidenciado, serão
-                        % mantidos os fluxos do projeto. Medidas manuais não 
-                        % compõem EMFieldObj, sendo derivadas de "manualMeasurement".
-                        EMFieldObj = EMFieldObj(~model.EMFieldData.isManualInsertion(EMFieldObj));
-                        projectEMFieldObj = prjData.variables.EMFieldObj(~model.EMFieldData.isManualInsertion(prjData.variables.EMFieldObj));
-
-                        idx = ismember({EMFieldObj.Hash}, {projectEMFieldObj.Hash});
+                        % mantidos os fluxos do projeto.
+                        idx = ismember({EMFieldObj.Hash}, {prjData.variables.EMFieldObj.Hash});
                         if any(idx)
                             delete(EMFieldObj(idx))
                             EMFieldObj(idx) = [];
                         end
     
-                        EMFieldObj = [EMFieldObj, projectEMFieldObj];
+                        EMFieldObj = [EMFieldObj, prjData.variables.EMFieldObj];
     
                     otherwise
                         error('UnexpectedVersion')
@@ -493,8 +475,6 @@ classdef Project < model.ProjectCommon
                 varargin
             end
 
-            EMFieldObj = getFullEMFieldData(obj, EMFieldObj);
-
             if ~isempty(EMFieldObj)
                 measTable = buildMeasurementTable(EMFieldObj);
 
@@ -521,22 +501,6 @@ classdef Project < model.ProjectCommon
 
             else
                 restart(obj, {'MONITORINGPLAN', 'EXTERNALREQUEST'}, 'EMFieldDataEmpty', generalSettings)
-            end
-        end
-
-        %-----------------------------------------------------------------%
-        function EMFieldObj = getFullEMFieldData(obj, EMFieldObj)
-            % As medidas inseridas manualmente (auxApp.dockManualMeasurement) não
-            % constam em app.measData: são derivadas de 
-            % obj.modules.MONITORINGPLAN.manualMeasurement e acrescentadas aos dados 
-            % de arquivos nos fluxos de análise, visualização e relatório. Como 
-            % tais fluxos dependem de dados de arquivos, não havendo nenhum, 
-            % nada é acrescentado. O método é idempotente: objetos manuais já 
-            % presentes em EMFieldObj são substituídos pelos atuais.
-            EMFieldObj = EMFieldObj(~model.EMFieldData.isManualInsertion(EMFieldObj));
-
-            if ~isempty(EMFieldObj)
-                EMFieldObj = [EMFieldObj, getManualEMFieldData(obj)];
             end
         end
 
@@ -657,43 +621,6 @@ classdef Project < model.ProjectCommon
 
     methods (Access = private)
         %-----------------------------------------------------------------%
-        function manualObj = getManualEMFieldData(obj)
-            manualTable = obj.modules.MONITORINGPLAN.manualMeasurement;
-
-            if ~isequal(manualTable, obj.manualEMFieldDataSource)
-                manualObj = model.EMFieldData.empty;
-
-                % Um objeto por conjunto (estação + sensor + nº de série). O UUID é 
-                % mantido estável (igual ao hash do conteúdo), de modo que o cache 
-                % de localidades (groupMapping) não seja invalidado a cada recriação.
-                groupKeys = strcat(string(manualTable.Station), '|', string(manualTable.SIADS), '|', string(manualTable.SerialNumber));
-                [~, ~, groupIdxs] = unique(groupKeys, 'stable');
-
-                for ii = 1:max([groupIdxs; 0])
-                    group       = manualTable(groupIdxs == ii, :);
-                    sensorName  = char(group.Sensor{1});
-                    description = sprintf('Patrimônio SIADS: %s | Nº de Série: %s', group.SIADS{1}, group.SerialNumber{1});
-                    measTable   = group(:, {'Timestamp', 'Latitude', 'Longitude', 'Altitude', 'FieldValue'});
-
-                    % O modelo é o último termo do texto "Marca / Modelo".
-                    modelTokens = split(string(sensorName), ' / ');
-                    sensorInfo  = struct('Model', char(strtrim(modelTokens(end))), 'Serial', char(group.SerialNumber{1}));
-
-                    manualObj = addManualData(manualObj, sensorName, description, measTable, group.Station(1), sensorInfo);
-                    manualObj(end).UUID = manualObj(end).Hash;
-                end
-
-                obj.manualEMFieldData       = manualObj;
-                obj.manualEMFieldDataSource = manualTable;
-            end
-
-            manualObj = obj.manualEMFieldData;
-        end
-    end
-
-
-    methods (Access = private)
-        %-----------------------------------------------------------------%
         function contextInitialization(obj, contextList, operationType, generalSettings)
             arguments
                 obj
@@ -724,6 +651,7 @@ classdef Project < model.ProjectCommon
                                 obj.modules.MONITORINGPLAN.referenceData   = struct('years', [], 'locations', {{}}, 'states', {{}});
                                 obj.modules.MONITORINGPLAN.ui.groupMapping = struct('hash', {}, 'auto', {}, 'manual', {});
                                 obj.modules.MONITORINGPLAN.manualMeasurement = model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT');
+                                
                             case 'EXTERNALREQUEST'
                                 obj.modules.EXTERNALREQUEST.pointsTable    = [];
                                 obj.modules.EXTERNALREQUEST.pointsTable_I  = [];

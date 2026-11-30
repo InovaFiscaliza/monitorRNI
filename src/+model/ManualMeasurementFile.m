@@ -17,9 +17,9 @@ classdef (Abstract) ManualMeasurementFile
     %   M/N: Latitude/Longitude do Ponto de Medição  O: Valor médio (RMS)
     %   P: Valor de pico                             Q: Componente medida
     %
-    % • A planilha não possui campos para altitude e para número de série, 
+    % • A planilha não possui campos para altura e para número de série, 
     %   razão pela qual essas informações não são gravadas. A faixa de frequência 
-    %   (coluna L) é inferida do modelo do medidor (model.EMFieldData.getManualSensorBand).
+    %   (coluna L) é inferida do modelo do medidor (model.ManualMeasurementFile.getSensorBand).
 
     properties (Constant)
         %-----------------------------------------------------------------%
@@ -51,64 +51,129 @@ classdef (Abstract) ManualMeasurementFile
         end
 
         %-----------------------------------------------------------------%
+        function bandText = getSensorBand(modelName)
+            % Faixa de frequência por modelo (comparação sem espaços, hífens 
+            % e distinção de maiúsculas; p.ex. "AMB 8059-00" -> "amb805900"). 
+            % Também aceita o texto "Marca / Modelo".
+            normalizedModel = lower(regexprep(char(modelName), '[\s\-]', ''));
+
+            if     contains(normalizedModel, 'nbm520')
+                bandText = '100 kHz a 6 GHz';
+            elseif contains(normalizedModel, {'amb8059', 'smp3', 'monitem'})
+                bandText = '100 kHz a 8 GHz';
+            else
+                bandText = '(Não informada)';
+            end
+        end
+
+        %-----------------------------------------------------------------%
         function write(manualTable, stationInfo, outputFile, templateFullPath)
-            % "manualTable" possui o formato de model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT'), 
-            % devendo conter as medidas de uma única estação e sensor. Os demais 
-            % dados da estação (struct com os campos "Latitude", "Longitude", 
+            % "manualTable" possui o formato de model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT'),
+            % devendo conter as medidas de uma única estação e sensor. Os demais
+            % dados da estação (struct com os campos "Latitude", "Longitude",
             % "Municipality" e "UF") são fornecidos por "stationInfo".
+
             sheetName = model.ManualMeasurementFile.SHEET_NAME;
             firstRow  = model.ManualMeasurementFile.FIRST_DATA_ROW;
             numRows   = height(manualTable);
 
             if numRows == 0
-                error('model:ManualMeasurementFile:EmptyTable', 'Não há medidas a serem exportadas.')
+                error('model:ManualMeasurementFile:EmptyTable', ...
+                    'Não há medidas a serem exportadas.')
             end
 
             [status, msg] = copyfile(templateFullPath, outputFile, 'f');
             if ~status
                 error('model:ManualMeasurementFile:CopyFailed', '%s', msg)
             end
+
             fileattrib(outputFile, '+w');
 
-            if numRows > model.ManualMeasurementFile.TEMPLATE_ROWS
-                model.ManualMeasurementFile.insertRows(outputFile, sheetName, firstRow+model.ManualMeasurementFile.TEMPLATE_ROWS-1, numRows-model.ManualMeasurementFile.TEMPLATE_ROWS)
+            hExcel = actxserver('Excel.Application');
+            hExcel.Visible = false;
+            hExcel.DisplayAlerts = false;
+
+            try
+                workbook = hExcel.Workbooks.Open(outputFile);
+                worksheet = workbook.Worksheets.Item(sheetName);
+
+                % Insere linhas adicionais, se necessário.
+                if numRows > model.ManualMeasurementFile.TEMPLATE_ROWS
+                    insertCount = numRows - model.ManualMeasurementFile.TEMPLATE_ROWS;
+                    insertRow = firstRow + model.ManualMeasurementFile.TEMPLATE_ROWS - 1;
+
+                    worksheet.Rows(sprintf('%d:%d', ...
+                        insertRow + 1, insertRow + insertCount)).Insert();
+                end
+
+                % Cabeçalho (o valor é registrado na própria célula do rótulo).
+                info = manualTable(1, :);
+
+                header = {
+                    'B4', sprintf('Entidade Fiscalizada: %s', info.Entity{1})
+                    'B5', sprintf('Serviço: %s', info.Service{1})
+                    'F5', sprintf('Unidade Descentralizada: %s', info.UD{1})
+                    'B6', sprintf('Medidor utilizado (Marca/Modelo): %s', info.Sensor{1})
+                    'H6', sprintf('Patrimônio: %s', info.SIADS{1})
+                };
+
+                for k = 1:size(header, 1)
+                    worksheet.Range(header{k, 1}).Value = header{k, 2};
+                end
+
+                % Medidas. As colunas C e E são evitadas por pertencerem a células
+                % mescladas (B:C e D:E).
+                bandText = model.ManualMeasurementFile.getSensorBand(info.Sensor{1});
+
+                if strcmp(bandText, '(Não informada)')
+                    bandText = '';
+                end
+
+                block = [ ...
+                    cellstr(compose('P%d', (1:numRows)')), ...
+                    cellstr(string(manualTable.Timestamp, 'dd/MM/yyyy HH:mm')), ...
+                    num2cell(manualTable.Station), ...
+                    num2cell(repmat(stationInfo.Latitude, numRows, 1)), ...
+                    num2cell(repmat(stationInfo.Longitude, numRows, 1)), ...
+                    repmat({char(stationInfo.Municipality)}, numRows, 1), ...
+                    repmat({char(stationInfo.UF)}, numRows, 1), ...
+                    repmat({model.ManualMeasurementFile.MEASUREMENT_TYPE}, numRows, 1), ...
+                    repmat({bandText}, numRows, 1), ...
+                    num2cell(manualTable.Latitude), ...
+                    num2cell(manualTable.Longitude), ...
+                    num2cell(manualTable.FieldValue), ...
+                    cell(numRows, 1), ...
+                    repmat({model.ManualMeasurementFile.FIELD_COMPONENT}, numRows, 1) ...
+                ];
+
+                % Escrita em bloco, preservando a formatação existente.
+                lastColumn = char('B' + size(block, 2) - 1);
+                lastRow = firstRow + numRows - 1;
+                rangeAddress = sprintf('B%d:%s%d', firstRow, lastColumn, lastRow);
+                worksheet.Range(rangeAddress).Value = block;
+
+                % Salva e fecha.
+                workbook.Save();
+                workbook.Close(false);
+
+            catch ME
+                struct2table(ME.stack)
+                % Garante o fechamento dos objetos COM em caso de erro.
+                try
+                    workbook.Close(false);
+                catch
+                end
+
+                hExcel.Quit();
+                delete(hExcel);
+
+                rethrow(ME)
             end
 
-            % Cabeçalho (o valor é registrado na própria célula do rótulo).
-            info = manualTable(1, :);
-            writecell({sprintf('Entidade Fiscalizada: %s',                info.Entity{1})},  outputFile, 'Sheet', sheetName, 'Range', 'B4')
-            writecell({sprintf('Serviço: %s',                             info.Service{1})}, outputFile, 'Sheet', sheetName, 'Range', 'B5')
-            writecell({sprintf('Unidade Descentralizada: %s',             info.UD{1})},      outputFile, 'Sheet', sheetName, 'Range', 'F5')
-            writecell({sprintf('Medidor utilizado (Marca/Modelo): %s',    info.Sensor{1})},  outputFile, 'Sheet', sheetName, 'Range', 'B6')
-            writecell({sprintf('Patrimônio: %s',                          info.SIADS{1})},   outputFile, 'Sheet', sheetName, 'Range', 'H6')
-
-            % Medidas. As colunas C e E são evitadas por pertencerem a células 
-            % mescladas (B:C e D:E).
-            points     = cellstr(compose('P%d', (1:numRows)'));
-            timestamps = cellstr(string(manualTable.Timestamp, 'dd/MM/yyyy HH:mm'));
-            bandText   = model.EMFieldData.getManualSensorBand(info.Sensor{1});
-            if strcmp(bandText, '(Não informada)')
-                bandText = '';
-            end
-            block       = [ ...
-                num2cell(manualTable.Station),          ...
-                num2cell(repmat(stationInfo.Latitude,  numRows, 1)), ...
-                num2cell(repmat(stationInfo.Longitude, numRows, 1)), ...
-                repmat({char(stationInfo.Municipality)}, numRows, 1), ...
-                repmat({char(stationInfo.UF)},           numRows, 1), ...
-                repmat({model.ManualMeasurementFile.MEASUREMENT_TYPE}, numRows, 1), ...
-                repmat({bandText}, numRows, 1),         ...
-                num2cell(manualTable.Latitude),         ...
-                num2cell(manualTable.Longitude),        ...
-                num2cell(manualTable.FieldValue),       ...
-                cell(numRows, 1),                       ...
-                repmat({model.ManualMeasurementFile.FIELD_COMPONENT}, numRows, 1) ...
-            ];
-
-            writecell(points,     outputFile, 'Sheet', sheetName, 'Range', sprintf('B%d', firstRow))
-            writecell(timestamps, outputFile, 'Sheet', sheetName, 'Range', sprintf('D%d', firstRow))
-            writecell(block,      outputFile, 'Sheet', sheetName, 'Range', sprintf('F%d', firstRow))
+            hExcel.Quit();
+            delete(hExcel);
         end
+
 
         %-----------------------------------------------------------------%
         function data = read(fileName)
@@ -179,7 +244,7 @@ classdef (Abstract) ManualMeasurementFile
 
             timestamps.Format = 'dd/MM/yyyy HH:mm:ss';
             data.Measurements = table(timestamps, latitudes, longitudes, zeros(size(fieldValue)), fieldValue, ...
-                'VariableNames', {'Timestamp', 'Latitude', 'Longitude', 'Altitude', 'FieldValue'});
+                'VariableNames', {'Timestamp', 'Latitude', 'Longitude', 'Height', 'FieldValue'});
         end
     end
 

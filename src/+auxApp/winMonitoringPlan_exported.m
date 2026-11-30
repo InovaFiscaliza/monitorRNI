@@ -112,7 +112,7 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
                         switch eventName                                
                             % winMonitorRNI >> auxApp.winMonitoringPlan
                             case {'onFileListAdded', 'onFileListRemoved', 'onFileListUnmerged', 'onFileListMerged', 'onProjectRestart', 'onProjectLoad'}
-                                app.measData = getFullEMFieldData(app.projectData, app.mainApp.measData);
+                                app.measData = app.mainApp.measData;
                                 buildFileLocationTree(app)
 
                                 if ~isempty(app.measData)
@@ -151,6 +151,10 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
                             % auxApp.dockReportLib >> winMonitorRNI >> auxApp.winMonitoringPlan
                             case {'onReportGenerate', 'onFinalReportFileChanged'}
                                 updateToolbar(app)
+
+                            % auxApp.dockManualMeasurement >> winMonitorRNI >> auxApp.winMonitoringPlan
+                            case 'onManualMeasurementUpdated'
+                                applyTableStyle(app)
 
                             % auxApp.dockReportLib >> winMonitorRNI >> auxApp.winMonitoringPlan
                             case 'onReportLocationsChanged'
@@ -664,7 +668,7 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
 
             try
                 app.projectData = mainApp.projectData;
-                app.measData    = getFullEMFieldData(app.projectData, mainApp.measData);
+                app.measData    = mainApp.measData;
 
                 appEngine.boot(app, app.Role, mainApp)
             catch ME

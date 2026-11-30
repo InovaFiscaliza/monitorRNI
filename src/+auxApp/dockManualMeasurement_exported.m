@@ -143,33 +143,33 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             delete(findobj(app.UIAxes.Children, 'Tag', 'Station'))
 
-            General   = app.mainApp.General;
+            generalSettings = app.mainApp.General;
             latitude  = app.StationLatitude.Value;
             longitude = app.StationLongitude.Value;
-            DIST_km   = General.context.MONITORINGPLAN.maxMeasurementDistanceKm;
+            DIST_km   = generalSettings.context.MONITORINGPLAN.maxMeasurementDistanceKm;
 
             % Círculo entorno da estação, igual ao exibido em auxApp.winMonitoringPlan.
             drawcircle(app.UIAxes,                                  ...
                 'Position',       [latitude, longitude],            ...
                 'Radius',         km2deg(DIST_km),                  ...
-                'Color',          General.plot.circleRegion.color,     ...
-                'FaceAlpha',      General.plot.circleRegion.faceAlpha, ...
-                'EdgeAlpha',      General.plot.circleRegion.edgeAlpha, ...
+                'Color',          generalSettings.plot.circleRegion.color,     ...
+                'FaceAlpha',      generalSettings.plot.circleRegion.faceAlpha, ...
+                'EdgeAlpha',      generalSettings.plot.circleRegion.edgeAlpha, ...
                 'FaceSelectable', 0, 'InteractionsAllowed', 'none', ...
                 'Tag',            'Station');
 
             hPlot = geoscatter(app.UIAxes, latitude, longitude, 300, ...
-                'Marker',          'pentagram',                       ...
-                'MarkerFaceColor', General.plot.selectedStation.color, ...
-                'MarkerEdgeColor', 'white',                           ...
-                'LineWidth',       1.5,                               ...
+                'Marker',          '^',                       ...
+                'MarkerFaceColor', generalSettings.plot.selectedStation.color, ...
+                'MarkerEdgeColor', generalSettings.plot.selectedStation.color, ...
+                'SizeData',        generalSettings.plot.selectedStation.size,  ...
                 'DisplayName',     sprintf('Estação nº %d', app.StationId), ...
                 'Tag',             'Station');
             plot.datatip.Template(hPlot, 'Coordinates')
 
             if resetView
                 % A estação fica no centro do mapa. 
-                plot.zoom(app.UIAxes, latitude, longitude, General.plot.selectedStation.automaticZoomFactor * DIST_km)
+                plot.zoom(app.UIAxes, latitude, longitude, generalSettings.plot.selectedStation.automaticZoomFactor * DIST_km)
             end
 
            plot.axes.StackingOrder.execute(app.UIAxes, 'ManualMeasurement') 
@@ -249,10 +249,6 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function refreshMeasurementPlot(app)
-            if isempty(app.UIAxes) || ~isvalid(app.UIAxes)
-                return
-            end
-
             plotMeasures(app)
             updateMeasurementSelection(app)
         end
@@ -435,7 +431,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 measurements(ii).Timestamp    = manualTable.Timestamp(ii);
                 measurements(ii).Latitude     = manualTable.Latitude(ii);
                 measurements(ii).Longitude    = manualTable.Longitude(ii);
-                measurements(ii).Altitude     = manualTable.Altitude(ii);
+                measurements(ii).Height       = manualTable.Height(ii);
                 measurements(ii).FieldValue   = manualTable.FieldValue(ii);
                 measurements(ii).Sensor       = char(manualTable.Sensor{ii});
                 measurements(ii).SIADS        = char(manualTable.SIADS{ii});
@@ -518,41 +514,42 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         %-----------------------------------------------------------------%
         function loadEquipmentTable(app)
             % A planilha é lida a cada abertura da janela, de forma que 
-            % atualizações nela reflitam nas opções dos dropdowns. Uma cópia 
-            % em "ProgramData\...\DataBase" tem precedência sobre a que acompanha 
-            % o app ("resources").
-            fileName = 'equipamentos_medição_rni_eFiscaliza.xlsx';
-            rootFolder = app.mainApp.rootFolder;
-            [~, programDataFolder] = appEngine.util.Path(class.Constants.appName, rootFolder);
+            % atualizações nela reflitam nas opções dos dropdowns. Utiliza-se a 
+            % versão em cache ("ProgramData\...\DataBase"); em caso de erro, a 
+            % do próprio projeto ("config\DataBase").
+            fileName = 'FISF - Lista de sensores.xlsx';
+            [projectFolder, programDataFolder] = appEngine.util.Path(class.Constants.appName, app.mainApp.rootFolder);
 
             candidates = {fullfile(programDataFolder, 'DataBase', fileName), ...
-                          fullfile(rootFolder, 'resources', fileName)};
-            fileIdx = find(cellfun(@isfile, candidates), 1);
-            if isempty(fileIdx)
-                error('dockManualMeasurement:EquipmentFileNotFound', 'Planilha de equipamentos "%s" não encontrada.', fileName)
+                          fullfile(projectFolder,     'DataBase', fileName)};
+
+            equipTable = [];
+            for ii = 1:numel(candidates)
+                try
+                    equipTable = readtable(candidates{ii}, 'VariableNamingRule', 'preserve');
+                    break
+                catch
+                end
             end
 
-            opts = detectImportOptions(candidates{fileIdx}, 'VariableNamingRule', 'preserve');
-            opts = setvartype(opts, 'string');
-            equipTable = readtable(candidates{fileIdx}, opts);
+            if isempty(equipTable)
+                error('dockManualMeasurement:EquipmentFileNotFound', 'Não foi possível ler a planilha de equipamentos "%s".', fileName)
+            end
 
-            % Registros sem identificação ("-") são descartados.
+            % As colunas de texto são mantidas como cellstr (padrão do MATLAB e 
+            % dos itens dos dropdowns). Registros sem identificação ("-" ou 
+            % vazio) são descartados.
             requiredColumns = {'Marca', 'Modelo', 'Patrimônio SIADS'};
-            invalidRows = any(ismissing(equipTable(:, requiredColumns)) | equipTable{:, requiredColumns} == "-", 2);
+            requiredValues  = strtrim(equipTable{:, requiredColumns});
+            invalidRows     = any(cellfun(@isempty, requiredValues) | strcmp(requiredValues, '-'), 2);
             equipTable(invalidRows, :) = [];
 
             if isempty(equipTable)
                 error('dockManualMeasurement:EquipmentTableEmpty', 'Planilha de equipamentos "%s" não possui registros válidos.', fileName)
             end
 
-            if ~ismember('UG Atual', equipTable.Properties.VariableNames)
-                equipTable.("UG Atual") = repmat("-", height(equipTable), 1);
-            end
-
-            equipTable.("Nº de Série")(ismissing(equipTable.("Nº de Série"))) = "-";
-            equipTable.("UG Atual")(ismissing(equipTable.("UG Atual"))) = "-";
-            equipTable.MarcaModelo      = strtrim(equipTable.Marca) + " / " + strtrim(equipTable.Modelo);
-            equipTable.SIADSSerial      = strtrim(equipTable.("Patrimônio SIADS")) + " / " + strtrim(equipTable.("Nº de Série"));
+            equipTable.MarcaModelo = strcat(strtrim(equipTable.Marca), {' / '}, strtrim(equipTable.Modelo));
+            equipTable.SIADSSerial = strcat(strtrim(equipTable.("Patrimônio SIADS")), {' / '}, equipTable.("Nº de Série"));
             app.EquipmentTable = equipTable;
         end
 
@@ -568,11 +565,11 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             filteredTable = app.EquipmentTable;
 
             if ismember(filterUntil, {'UG', 'MarcaModelo'}) && ~isempty(app.SensorUnit.Value)
-                filteredTable = filteredTable(filteredTable.("UG Atual") == string(app.SensorUnit.Value), :);
+                filteredTable = filteredTable(strcmp(filteredTable.("UG Atual"), app.SensorUnit.Value), :);
             end
 
             if strcmp(filterUntil, 'MarcaModelo') && ~isempty(app.SensorModel.Value)
-                filteredTable = filteredTable(filteredTable.MarcaModelo == string(app.SensorModel.Value), :);
+                filteredTable = filteredTable(strcmp(filteredTable.MarcaModelo, app.SensorModel.Value), :);
             end
         end
 
@@ -624,7 +621,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             end
 
             equipTable = filterEquipmentTable(app, 'MarcaModelo');
-            equipRow   = equipTable(equipTable.SIADSSerial == string(app.SensorId.Value), :);
+            equipRow   = equipTable(strcmp(equipTable.SIADSSerial, app.SensorId.Value), :);
             equipRow   = equipRow(1:min(1, height(equipRow)), :);
         end
 
@@ -689,7 +686,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % Preenche os campos do sensor a partir do patrimônio SIADS (usado 
             % na edição de uma medida e na importação). Retorna sem alterações 
             % caso o patrimônio não conste na planilha de equipamentos.
-            equipRow = app.EquipmentTable(app.EquipmentTable.("Patrimônio SIADS") == string(siads), :);
+            equipRow = app.EquipmentTable(strcmp(app.EquipmentTable.("Patrimônio SIADS"), char(siads)), :);
             if isempty(equipRow)
                 return
             end
@@ -740,7 +737,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 'Timestamp',    measuredAt, ...
                 'Latitude',     app.MeasLatitude.Value,  ...
                 'Longitude',    app.MeasLongitude.Value, ...
-                'Altitude',     app.MeasHeight.Value,  ...
+                'Height',       app.MeasHeight.Value,  ...
                 'FieldValue',   app.MeasLevel.Value,    ...
                 'Sensor',       char(equipRow.MarcaModelo(1)),         ...
                 'SIADS',        char(equipRow.("Patrimônio SIADS")(1)), ...
@@ -787,7 +784,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             app.MeasLatitude.Value      = measurement.Latitude;
             app.MeasLongitude.Value     = measurement.Longitude;
-            app.MeasHeight.Value      = measurement.Altitude;
+            app.MeasHeight.Value      = measurement.Height;
             app.MeasLevel.Value        = measurement.FieldValue;
             app.MeasDate.Value = dateshift(measurement.Timestamp, 'start', 'day');
             app.MeasTime.Value          = char(string(measurement.Timestamp, 'HH:mm'));
@@ -836,8 +833,9 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             htmlText   = sprintf([ ...
                 '<br><font style="font-size: 12px; font-weight: bold; ' ...
                 'color: #000000;">%.1f V/m</font><br>🕒 %s</font><br>' ...
-                '🌐 (%.6f°, %.6f°, %.1f m)<br><br>' ...
-            ], measurement.FieldValue, char(measurement.Timestamp), measurement.Latitude, measurement.Longitude, measurement.Altitude);
+                '🌐 (%.6f°, %.6f°, %.1f m)<br>' ...
+                '📡 %s (SIADS: %s)<br><br>' ...
+            ], measurement.FieldValue, char(measurement.Timestamp), measurement.Latitude, measurement.Longitude, measurement.Height, measurement.Sensor, measurement.SIADS);
         end
 
         %-----------------------------------------------------------------%
@@ -875,7 +873,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 [measurements.Timestamp]',                 ...
                 [measurements.Latitude]',                  ...
                 [measurements.Longitude]',                 ...
-                [measurements.Altitude]',                  ...
+                [measurements.Height]',                    ...
                 [measurements.FieldValue]',                ...
                 'VariableNames', setdiff(model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT').Properties.VariableNames, 'Hash', 'stable'));
             manualTable.Timestamp.Format = 'dd/MM/yyyy HH:mm:ss';
@@ -1035,7 +1033,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             sensor     = sensorText;
             serial     = '-';
 
-            equipRow = app.EquipmentTable(app.EquipmentTable.("Patrimônio SIADS") == string(siads), :);
+            equipRow = app.EquipmentTable(strcmp(app.EquipmentTable.("Patrimônio SIADS"), char(siads)), :);
             if isempty(equipRow)
                 msgWarning = sprintf('O patrimônio "%s" (medidor "%s") não consta na lista de equipamentos. As medidas foram registradas com os dados da planilha.', siads, sensorText);
                 return
