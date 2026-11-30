@@ -425,13 +425,13 @@ classdef winMonitorRNI_exported < matlab.apps.AppBase
                     'VariableTypes', {'string', 'double', 'double', 'logical'}, ...
                     'VariableNames', {'AuxAppName', 'Width', 'Height', 'IsFluid'} ...
                 );
-                popupSpecifications(1, :) = {"ReportLib",     838, 608, false};
-                popupSpecifications(2, :) = {"ListOfLocation", 540, 464, false};
-                popupSpecifications(3, :) = {"StationInfo",    540, 464, false};
+                popupSpecifications(1, :) = {"ReportLib",              890, 600, false};
+                popupSpecifications(2, :) = {"ListOfLocation",         540, 464, false};
+                popupSpecifications(3, :) = {"StationInfo",            540, 464, false};
                 popupSpecifications(4, :) = {"RFDataHubLocation",      412, 156, false};
                 popupSpecifications(5, :) = {"RFDataHubChannelReport", 720, 560, true};
                 popupSpecifications(6, :) = {"TableFilter",            518, 376, false};
-                popupSpecifications(7, :) = {"ManualMeasurement",      968, 612, false};
+                popupSpecifications(7, :) = {"ManualMeasurement",     1120, 572, false};
 
                 auxAppNameIdx = find(popupSpecifications.AuxAppName == string(auxAppName), 1);
                 screenWidth = popupSpecifications.Width(auxAppNameIdx);

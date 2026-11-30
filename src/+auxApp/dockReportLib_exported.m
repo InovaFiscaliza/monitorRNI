@@ -4,8 +4,9 @@ classdef dockReportLib_exported < matlab.apps.AppBase
     properties (Access = public)
         UIFigure                matlab.ui.Figure
         GridLayout              matlab.ui.container.GridLayout
-        eFiscalizaLabel_2       matlab.ui.control.Label
-        TreeLocsRelatorio       matlab.ui.container.CheckBoxTree
+        LocationsTree           matlab.ui.container.CheckBoxTree
+        LocationsTreeLabel      matlab.ui.control.Label
+        reportPanel             matlab.ui.container.Panel
         reportGrid              matlab.ui.container.GridLayout
         reportEntityPanel       matlab.ui.container.Panel
         reportEntityGrid        matlab.ui.container.GridLayout
@@ -21,7 +22,6 @@ classdef dockReportLib_exported < matlab.apps.AppBase
         reportVersionLabel      matlab.ui.control.Label
         reportModel             matlab.ui.control.DropDown
         reportModelLabel        matlab.ui.control.Label
-        reportPanel             matlab.ui.container.Panel
         reportLabel             matlab.ui.control.Label
         eFiscalizaPanel         matlab.ui.container.Panel
         eFiscalizaGrid          matlab.ui.container.GridLayout
@@ -167,18 +167,18 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             % Reflete em "TreeLocsRelatorio" as localidades de agrupamento listadas no
             % módulo que abriu o painel (MONITORINGPLAN ou EXTERNALREQUEST), marcando 
             % apenas aquelas que compõem o relatório (inicialmente nenhuma).
-            delete(app.TreeLocsRelatorio.Children)
+            delete(app.LocationsTree.Children)
 
             locations = {app.callingApp.TreeFileLocations.Children.NodeData};
             for ii = 1:numel(locations)
-                uitreenode(app.TreeLocsRelatorio, 'Text', locations{ii});
+                uitreenode(app.LocationsTree, 'Text', locations{ii});
             end
 
             % CheckedNodes só aceita array vazio 0x0 ou nós-filhos; por isso a
             % atribuição é omitida quando nenhuma localidade está marcada.
             isChecked = ismember(locations, app.callingApp.reportLocations);
             if any(isChecked)
-                app.TreeLocsRelatorio.CheckedNodes = app.TreeLocsRelatorio.Children(isChecked);
+                app.LocationsTree.CheckedNodes = app.LocationsTree.Children(isChecked);
             end
         end
     end
@@ -194,7 +194,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
                 appEngine.boot(app, app.Role, mainApp, callingApp)
 
                 applyJSCustomization(app)
-                app.TreeLocsRelatorio.CheckedNodesChangedFcn = createCallbackFcn(app, @onLocationCheckChanged, true);
+                app.LocationsTree.CheckedNodesChangedFcn = createCallbackFcn(app, @onLocationCheckChanged, true);
                 app.inputArgs = struct('context', context, 'varargin', {varargin});
                 updatePanel(app, context)
                 updateLocationTree(app)
@@ -271,7 +271,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
 
             % Apenas os dados dos fluxos marcados em "TreeLocsRelatorio" são exportados.
             % Com nenhum nó marcado, CheckedNodes pode não ser um TreeNode (sem propriedade Text).
-            checkedNodes     = app.TreeLocsRelatorio.CheckedNodes;
+            checkedNodes     = app.LocationsTree.CheckedNodes;
             checkedLocations = {};
             if isa(checkedNodes, 'matlab.ui.container.TreeNode') && ~isempty(checkedNodes)
                 checkedLocations = {checkedNodes.Text};
@@ -455,11 +455,11 @@ classdef dockReportLib_exported < matlab.apps.AppBase
 
         end
 
-        % Callback function: TreeLocsRelatorio
+        % Callback function: LocationsTree
         function onLocationCheckChanged(app, event)
 
             % Com nenhum nó marcado, CheckedNodes pode não ser um TreeNode (sem propriedade Text).
-            checkedNodes     = app.TreeLocsRelatorio.CheckedNodes;
+            checkedNodes     = app.LocationsTree.CheckedNodes;
             checkedLocations = {};
             if isa(checkedNodes, 'matlab.ui.container.TreeNode') && ~isempty(checkedNodes)
                 checkedLocations = {checkedNodes.Text};
@@ -484,7 +484,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             if isempty(Container)
                 app.UIFigure = uifigure('Visible', 'off');
                 app.UIFigure.AutoResizeChildren = 'off';
-                app.UIFigure.Position = [100 100 838 608];
+                app.UIFigure.Position = [100 100 890 600];
                 app.UIFigure.Name = 'monitorRNI';
                 app.UIFigure.Icon = 'icon_48.png';
                 app.UIFigure.Resize = 'off';
@@ -510,9 +510,9 @@ classdef dockReportLib_exported < matlab.apps.AppBase
 
             % Create GridLayout
             app.GridLayout = uigridlayout(app.Container);
-            app.GridLayout.ColumnWidth = {339, 22, 22, 22};
-            app.GridLayout.RowHeight = {40, 22, 140, 22, 66, 22, 226};
-            app.GridLayout.ColumnSpacing = 5;
+            app.GridLayout.ColumnWidth = {339, 81, 10, 344, 22, 5, 22, 5, 22};
+            app.GridLayout.RowHeight = {40, 22, 140, 22, 66, 22, 218};
+            app.GridLayout.ColumnSpacing = 0;
             app.GridLayout.RowSpacing = 5;
             app.GridLayout.Padding = [20 20 20 20];
             app.GridLayout.BackgroundColor = [1 1 1];
@@ -523,7 +523,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             app.Title.FontSize = 15;
             app.Title.FontColor = [0 0.1294 0.2392];
             app.Title.Layout.Row = 1;
-            app.Title.Layout.Column = [1 4];
+            app.Title.Layout.Column = [1 9];
             app.Title.Interpreter = 'html';
             app.Title.Text = {'<b>Gerenciamento do projeto</b>'; '<font style="font-size: 11px;">Salve e abra projetos, registre informações da atividade e configure o relatório</font>'};
 
@@ -541,8 +541,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             app.prjOpenFileButton.ScaleMethod = 'none';
             app.prjOpenFileButton.ImageClickedFcn = createCallbackFcn(app, @onProjectLoad, true);
             app.prjOpenFileButton.Layout.Row = 2;
-            app.prjOpenFileButton.Layout.Column = 2;
-            app.prjOpenFileButton.VerticalAlignment = 'bottom';
+            app.prjOpenFileButton.Layout.Column = 5;
             app.prjOpenFileButton.ImageSource = 'Import_16.png';
 
             % Create prjSaveButton
@@ -551,8 +550,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             app.prjSaveButton.ImageClickedFcn = createCallbackFcn(app, @onProjectSave, true);
             app.prjSaveButton.Enable = 'off';
             app.prjSaveButton.Layout.Row = 2;
-            app.prjSaveButton.Layout.Column = 3;
-            app.prjSaveButton.VerticalAlignment = 'bottom';
+            app.prjSaveButton.Layout.Column = 7;
             app.prjSaveButton.ImageSource = 'save.svg';
 
             % Create prjNewProjectButton
@@ -560,15 +558,14 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             app.prjNewProjectButton.ScaleMethod = 'none';
             app.prjNewProjectButton.ImageClickedFcn = createCallbackFcn(app, @onProjectRestart, true);
             app.prjNewProjectButton.Layout.Row = 2;
-            app.prjNewProjectButton.Layout.Column = 4;
-            app.prjNewProjectButton.VerticalAlignment = 'bottom';
+            app.prjNewProjectButton.Layout.Column = 9;
             app.prjNewProjectButton.ImageSource = 'new-project.svg';
 
             % Create prjPanel
             app.prjPanel = uipanel(app.GridLayout);
             app.prjPanel.AutoResizeChildren = 'off';
             app.prjPanel.Layout.Row = 3;
-            app.prjPanel.Layout.Column = [1 4];
+            app.prjPanel.Layout.Column = [1 9];
 
             % Create prjGrid
             app.prjGrid = uigridlayout(app.prjPanel);
@@ -648,11 +645,11 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             app.eFiscalizaPanel = uipanel(app.GridLayout);
             app.eFiscalizaPanel.AutoResizeChildren = 'off';
             app.eFiscalizaPanel.Layout.Row = 5;
-            app.eFiscalizaPanel.Layout.Column = 1;
+            app.eFiscalizaPanel.Layout.Column = [1 2];
 
             % Create eFiscalizaGrid
             app.eFiscalizaGrid = uigridlayout(app.eFiscalizaPanel);
-            app.eFiscalizaGrid.ColumnWidth = {'1x', 10, '1x', 10, '1x', 5, 22};
+            app.eFiscalizaGrid.ColumnWidth = {117, 10, 117, 10, 117, 5, 22};
             app.eFiscalizaGrid.RowHeight = {17, 22};
             app.eFiscalizaGrid.ColumnSpacing = 0;
             app.eFiscalizaGrid.RowSpacing = 5;
@@ -733,15 +730,13 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             app.reportPanel.AutoResizeChildren = 'off';
             app.reportPanel.BackgroundColor = [1 1 1];
             app.reportPanel.Layout.Row = 7;
-            app.reportPanel.Layout.Column = 1;
+            app.reportPanel.Layout.Column = [1 2];
 
             % Create reportGrid
-            app.reportGrid = uigridlayout(app.GridLayout);
-            app.reportGrid.ColumnWidth = {'1x', '1x', '1x', 17};
-            app.reportGrid.RowHeight = {17, 22, 22, '1x'};
+            app.reportGrid = uigridlayout(app.reportPanel);
+            app.reportGrid.ColumnWidth = {117, 90, 17, 117, 17};
+            app.reportGrid.RowHeight = {17, 22, 22, 120};
             app.reportGrid.RowSpacing = 5;
-            app.reportGrid.Layout.Row = 7;
-            app.reportGrid.Layout.Column = 1;
             app.reportGrid.BackgroundColor = [1 1 1];
 
             % Create reportModelLabel
@@ -759,7 +754,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             app.reportModel.FontSize = 11;
             app.reportModel.BackgroundColor = [1 1 1];
             app.reportModel.Layout.Row = 2;
-            app.reportModel.Layout.Column = [1 2];
+            app.reportModel.Layout.Column = [1 3];
             app.reportModel.Value = '';
 
             % Create reportVersionLabel
@@ -767,7 +762,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             app.reportVersionLabel.WordWrap = 'on';
             app.reportVersionLabel.FontSize = 11;
             app.reportVersionLabel.Layout.Row = 1;
-            app.reportVersionLabel.Layout.Column = 3;
+            app.reportVersionLabel.Layout.Column = 4;
             app.reportVersionLabel.Text = 'Versão:';
 
             % Create reportVersion
@@ -777,7 +772,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             app.reportVersion.FontSize = 11;
             app.reportVersion.BackgroundColor = [1 1 1];
             app.reportVersion.Layout.Row = 2;
-            app.reportVersion.Layout.Column = [3 4];
+            app.reportVersion.Layout.Column = [4 5];
             app.reportVersion.Value = 'Preliminar';
 
             % Create reportEntityPanelLabel
@@ -792,11 +787,11 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             app.reportEntityPanel = uipanel(app.reportGrid);
             app.reportEntityPanel.AutoResizeChildren = 'off';
             app.reportEntityPanel.Layout.Row = 4;
-            app.reportEntityPanel.Layout.Column = [1 4];
+            app.reportEntityPanel.Layout.Column = [1 5];
 
             % Create reportEntityGrid
             app.reportEntityGrid = uigridlayout(app.reportEntityPanel);
-            app.reportEntityGrid.ColumnWidth = {'1x', 107, 16};
+            app.reportEntityGrid.ColumnWidth = {233, 107, 16};
             app.reportEntityGrid.RowHeight = {17, 22, 22, 22};
             app.reportEntityGrid.RowSpacing = 5;
             app.reportEntityGrid.BackgroundColor = [1 1 1];
@@ -859,23 +854,23 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             app.reportEntityName.Layout.Row = 4;
             app.reportEntityName.Layout.Column = [1 3];
 
-            % Create TreeLocsRelatorio
-            app.TreeLocsRelatorio = uitree(app.GridLayout, 'checkbox');
-            app.TreeLocsRelatorio.Layout.Row = [5 7];
-            app.TreeLocsRelatorio.Layout.Column = [2 5];
+            % Create LocationsTreeLabel
+            app.LocationsTreeLabel = uilabel(app.GridLayout);
+            app.LocationsTreeLabel.VerticalAlignment = 'bottom';
+            app.LocationsTreeLabel.FontSize = 11;
+            app.LocationsTreeLabel.FontColor = [0 0.1294 0.2392];
+            app.LocationsTreeLabel.Layout.Row = 4;
+            app.LocationsTreeLabel.Layout.Column = [4 9];
+            app.LocationsTreeLabel.Text = 'Localidades de agrupamento a incluir no relatório';
+
+            % Create LocationsTree
+            app.LocationsTree = uitree(app.GridLayout, 'checkbox');
+            app.LocationsTree.FontSize = 11;
+            app.LocationsTree.Layout.Row = [5 7];
+            app.LocationsTree.Layout.Column = [4 9];
 
             % Assign Checked Nodes
-            app.TreeLocsRelatorio.CheckedNodesChangedFcn = createCallbackFcn(app, @onLocationCheckChanged, true);
-
-            % Create eFiscalizaLabel_2
-            app.eFiscalizaLabel_2 = uilabel(app.GridLayout);
-            app.eFiscalizaLabel_2.VerticalAlignment = 'bottom';
-            app.eFiscalizaLabel_2.FontSize = 11;
-            app.eFiscalizaLabel_2.FontWeight = 'bold';
-            app.eFiscalizaLabel_2.FontColor = [0 0.451 0.7412];
-            app.eFiscalizaLabel_2.Layout.Row = 4;
-            app.eFiscalizaLabel_2.Layout.Column = [2 5];
-            app.eFiscalizaLabel_2.Text = 'LOCALIDADES A INCLUIR NO RELATÓRIO';
+            app.LocationsTree.CheckedNodesChangedFcn = createCallbackFcn(app, @onLocationCheckChanged, true);
 
             % Show the figure after all components are created
             app.UIFigure.Visible = 'on';
