@@ -6,20 +6,20 @@ classdef (Abstract) ManualMeasurementFile
     % registrar as medidas inseridas manualmente em auxApp.dockManualMeasurement.
     %
     % A planilha modelo acompanha o app (pasta "resources") e possui 14 linhas 
-    % de medidas (B9:Q22). Caso haja mais medidas, linhas são inseridas antes 
+    % de medidas (B9:O22). Caso haja mais medidas, linhas são inseridas antes 
     % do rodapé - operação que demanda o Excel instalado (Windows).
     %
     % • Colunas da tabela de medidas:
-    %   B: Ponto de Medição (P1, P2...)              D: Data e hora (dd/mm/aaaa hh:mm)
-    %   F: N° da Estação                             G/H: Latitude/Longitude da Estação
-    %   I: Município                                 J: UF
-    %   K: Tipo de Medição                           L: Faixa de Frequência
-    %   M/N: Latitude/Longitude do Ponto de Medição  O: Valor médio (RMS)
-    %   P: Valor de pico                             Q: Componente medida
+    %   B: Ponto de Medição (P1, P2...)              C: Data e hora (dd/mm/aaaa hh:mm)
+    %   D: N° da Estação                             E/F: Latitude/Longitude da Estação
+    %   G: Município                                 H: UF
+    %   I: Tipo de Medição                           J: Faixa de Frequência
+    %   K/L: Latitude/Longitude do Ponto de Medição  M: Valor médio (RMS)
+    %   N: Valor de pico                             O: Componente medida
     %
     % • A planilha não possui campos para altura e para número de série, 
     %   razão pela qual essas informações não são gravadas. A faixa de frequência 
-    %   (coluna L) é inferida do modelo do medidor (model.ManualMeasurementFile.getSensorBand).
+    %   é inferida do modelo do medidor (model.ManualMeasurementFile.getSensorBand).
 
     properties (Constant)
         %-----------------------------------------------------------------%
@@ -157,7 +157,6 @@ classdef (Abstract) ManualMeasurementFile
                 workbook.Close(false);
 
             catch ME
-                struct2table(ME.stack)
                 % Garante o fechamento dos objetos COM em caso de erro.
                 try
                     workbook.Close(false);
@@ -186,14 +185,14 @@ classdef (Abstract) ManualMeasurementFile
 
             % O intervalo é explícito para que as coordenadas das células 
             % coincidam com os índices da matriz (A1 = raw{1,1}).
-            raw = readcell(fileName, 'Sheet', sheetName, 'Range', 'A1:Q500');
+            raw = readcell(fileName, 'Sheet', sheetName, 'Range', 'A1:O1000');
 
             data = struct( ...
                 'Entity',  afterColon(cellText(raw, 4, 2)), ...
                 'Service', afterColon(cellText(raw, 5, 2)), ...
-                'UD',      afterColon(cellText(raw, 5, 6)), ...
+                'UD',      afterColon(cellText(raw, 5, 4)), ...
                 'Sensor',  afterColon(cellText(raw, 6, 2)), ...
-                'SIADS',   afterColon(cellText(raw, 6, 8)) ...
+                'SIADS',   afterColon(cellText(raw, 6, 6)) ...
             );
 
             timestamps = NaT(0, 1);
@@ -207,31 +206,31 @@ classdef (Abstract) ManualMeasurementFile
                     break
                 end
 
-                latitude  = cellNumber(raw, rowIdx, 13);
-                longitude = cellNumber(raw, rowIdx, 14);
-                value     = cellNumber(raw, rowIdx, 15);
+                latitude  = cellNumber(raw, rowIdx, 11);
+                longitude = cellNumber(raw, rowIdx, 12);
+                value     = cellNumber(raw, rowIdx, 13);
                 if any(isnan([latitude, longitude, value]))
                     continue
                 end
 
-                timestamp = cellDatetime(raw, rowIdx, 4);
+                timestamp = cellDatetime(raw, rowIdx, 3);
                 if isnat(timestamp)
                     invalidRows(end+1) = rowIdx; %#ok<AGROW>
                     continue
                 end
 
                 if isempty(timestamps)
-                    data.Station          = cellNumber(raw, rowIdx, 6);
-                    data.StationLatitude  = cellNumber(raw, rowIdx, 7);
-                    data.StationLongitude = cellNumber(raw, rowIdx, 8);
-                    data.Municipality     = cellText(raw, rowIdx, 9);
-                    data.UF               = cellText(raw, rowIdx, 10);
+                    data.Station          = cellNumber(raw, rowIdx, 4);
+                    data.StationLatitude  = cellNumber(raw, rowIdx, 5);
+                    data.StationLongitude = cellNumber(raw, rowIdx, 6);
+                    data.Municipality     = cellText(raw, rowIdx, 7);
+                    data.UF               = cellText(raw, rowIdx, 8);
                 end
 
-                timestamps(end+1, 1) = timestamp; %#ok<AGROW>
-                latitudes(end+1, 1)  = latitude;  %#ok<AGROW>
-                longitudes(end+1, 1) = longitude; %#ok<AGROW>
-                fieldValue(end+1, 1) = value;     %#ok<AGROW>
+                timestamps(end+1, 1) = timestamp;
+                latitudes(end+1, 1)  = latitude;
+                longitudes(end+1, 1) = longitude;
+                fieldValue(end+1, 1) = value;
             end
 
             if ~isempty(invalidRows)
@@ -243,8 +242,10 @@ classdef (Abstract) ManualMeasurementFile
             end
 
             timestamps.Format = 'dd/MM/yyyy HH:mm:ss';
-            data.Measurements = table(timestamps, latitudes, longitudes, zeros(size(fieldValue)), fieldValue, ...
-                'VariableNames', {'Timestamp', 'Latitude', 'Longitude', 'Height', 'FieldValue'});
+            data.Measurements = table( ...
+                timestamps, latitudes, longitudes, zeros(size(fieldValue)), fieldValue, ...
+                'VariableNames', {'Timestamp', 'Latitude', 'Longitude', 'Height', 'FieldValue'} ...
+            );
         end
     end
 
