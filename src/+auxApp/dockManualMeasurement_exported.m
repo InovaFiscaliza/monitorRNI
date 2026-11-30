@@ -2,65 +2,63 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
     % Properties that correspond to app components
     properties (Access = public)
-        UIFigure                       matlab.ui.Figure
-        GridLayout                     matlab.ui.container.GridLayout
-        GridLayout8                    matlab.ui.container.GridLayout
-        StationPin                     matlab.ui.control.Image
-        StationNumber                  matlab.ui.control.Label
-        GridLayout7                    matlab.ui.container.GridLayout
-        EstEditionCancel               matlab.ui.control.Image
-        EstEditionConfirm              matlab.ui.control.Image
-        LocationRefresh                matlab.ui.control.Image
-        ImageEdit                      matlab.ui.control.Image
-        Title_3                        matlab.ui.control.Label
-        exportar                       matlab.ui.control.Image
-        importar                       matlab.ui.control.Image
-        Add                            matlab.ui.control.Image
-        Title_2                        matlab.ui.control.Label
-        NextSelection                  matlab.ui.control.Image
-        Panel_4                        matlab.ui.container.Panel
-        LocationPanelGrid_3            matlab.ui.container.GridLayout
-        Longitude_3                    matlab.ui.control.NumericEditField
-        LongitudeLabel_6               matlab.ui.control.Label
-        Latitude_3                     matlab.ui.control.NumericEditField
-        LatitudeLabel_4                matlab.ui.control.Label
-        Panel_3                        matlab.ui.container.Panel
-        EditableFieldsGrid_2           matlab.ui.container.GridLayout
-        UGatualDropDown                matlab.ui.control.DropDown
-        UGatualDropDownLabel           matlab.ui.control.Label
-        PatrimnioSIADSNdeSrieDropDown  matlab.ui.control.DropDown
-        PatrimnioSIADSNdeSrieDropDownLabel  matlab.ui.control.Label
-        MarcaModeloDropDown            matlab.ui.control.DropDown
-        MarcaModeloDropDownLabel       matlab.ui.control.Label
-        Panel_2                        matlab.ui.container.Panel
-        GridLayout6                    matlab.ui.container.GridLayout
-        Altitude                       matlab.ui.control.NumericEditField
-        Medida                         matlab.ui.control.NumericEditField
-        LongitudeLabel_3               matlab.ui.control.Label
-        LongitudeLabel_4               matlab.ui.control.Label
-        Longitude                      matlab.ui.control.NumericEditField
-        Latitude                       matlab.ui.control.NumericEditField
-        LongitudeLabel_2               matlab.ui.control.Label
-        LatitudeLabel_2                matlab.ui.control.Label
-        Hora                           matlab.ui.control.EditField
-        Datadamedicao                  matlab.ui.control.DatePicker
-        HoraEditFieldLabel_2           matlab.ui.control.Label
-        DatadamedioDatePickerLabel     matlab.ui.control.Label
-        Panel                          matlab.ui.container.Panel
-        TreeMedidas                    matlab.ui.container.Tree
-        EditableFieldsLabel            matlab.ui.control.Label
-        SummaryLabel                   matlab.ui.control.Label
-        PreviousSelection              matlab.ui.control.Image
+        UIFigure                  matlab.ui.Figure
+        GridLayout                matlab.ui.container.GridLayout
+        AxesContainer             matlab.ui.container.Panel
+        AddedMeas                 matlab.ui.container.Tree
+        ExportButton              matlab.ui.control.Image
+        ImportButton              matlab.ui.control.Image
+        AddedMeasLabel            matlab.ui.control.Label
+        AddMeasButton             matlab.ui.control.Image
+        AddMeasButtonLabel        matlab.ui.control.Label
+        MeasPanel                 matlab.ui.container.Panel
+        MeasGrid                  matlab.ui.container.GridLayout
+        MeasHeight                matlab.ui.control.NumericEditField
+        MeasHeightLabel           matlab.ui.control.Label
+        MeasLevel                 matlab.ui.control.NumericEditField
+        MeasLevelLabel            matlab.ui.control.Label
+        MeasLongitude             matlab.ui.control.NumericEditField
+        MeasLongitudeLabel        matlab.ui.control.Label
+        MeasLatitude              matlab.ui.control.NumericEditField
+        MeasLatitudeLabel         matlab.ui.control.Label
+        MeasTime                  matlab.ui.control.EditField
+        MeasTimeLabel             matlab.ui.control.Label
+        MeasDate                  matlab.ui.control.DatePicker
+        MeasDateLabel             matlab.ui.control.Label
+        MeasLabel                 matlab.ui.control.Label
+        SensorPanel               matlab.ui.container.Panel
+        SensorGrid                matlab.ui.container.GridLayout
+        SensorId                  matlab.ui.control.DropDown
+        SensorIdLabel             matlab.ui.control.Label
+        SensorModel               matlab.ui.control.DropDown
+        SensorModelLabel          matlab.ui.control.Label
+        SensorUnit                matlab.ui.control.DropDown
+        SensorUnitLabel           matlab.ui.control.Label
+        SensorLabel               matlab.ui.control.Label
+        StationLocationPanel      matlab.ui.container.Panel
+        StationLocationGrid       matlab.ui.container.GridLayout
+        StationLongitude          matlab.ui.control.NumericEditField
+        StationLongitudeLabel     matlab.ui.control.Label
+        StationLatitude           matlab.ui.control.NumericEditField
+        StationLatitudeLabel      matlab.ui.control.Label
+        StationLocationLabelGrid  matlab.ui.container.GridLayout
+        CancelEdition             matlab.ui.control.Image
+        ConfirmEdition            matlab.ui.control.Image
+        Refresh                   matlab.ui.control.Image
+        ToggleEditMode            matlab.ui.control.Image
+        StationLocationLabel      matlab.ui.control.Label
+        NextSelection             matlab.ui.control.Image
+        PreviousSelection         matlab.ui.control.Image
+        Title                     matlab.ui.control.Label
+        TreeContextMenu           matlab.ui.container.ContextMenu
+        DeleteNodeMenu            matlab.ui.container.Menu
     end
 
     
     properties (Access = private)
         %-----------------------------------------------------------------%
         Role = 'secondaryDockApp'
-
-        TreeContextMenu             matlab.ui.container.ContextMenu
-        EditNodeMenu                matlab.ui.container.Menu
-        DeleteNodeMenu              matlab.ui.container.Menu
+        
         EditingNode                 = []
         PreviousKeyPressFcn         = []
         EquipmentTable              = table()
@@ -86,58 +84,52 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
     
     methods (Access = private)
         %-----------------------------------------------------------------%
-        function configureComponents(app)
-            % Propriedades e callbacks ajustados em tempo de execução, pois a 
-            % seção "Component initialization" é gerada pelo App Designer.
-            set([app.Latitude, app.Longitude, app.Altitude, app.Medida], 'Editable', true)
-            set([app.Latitude, app.Longitude, app.Medida], 'AllowEmpty', true)
-            set(app.Altitude, 'Limits', [-Inf Inf])
-            set(app.Medida,   'Limits', [0 Inf])
-                   
-            set(app.Add,   'Tooltip', 'Adiciona (ou atualiza) a medida, registrando-a no projeto', 'ImageSource', 'Add_16.png')
-            set(app.PreviousSelection,  'Tooltip', 'Estação anterior')
-            set(app.NextSelection, 'Tooltip', 'Próxima estação')
+        function applyJSCustomizations(app)
+            appName = class(app);
+            elToModify = {
+                app.StationLocationPanel;
+                app.SensorPanel;
+                app.MeasPanel;
+                app.Refresh;
+                app.ToggleEditMode;
+                app.ConfirmEdition;
+                app.CancelEdition;
+                app.ImportButton;
+                app.ExportButton
+            };
+            ui.CustomizationBase.getElementsDataTag(elToModify);
 
-            % Ícones de edição das coordenadas da estação (idênticos aos de
-            % auxApp.dockStationInfo).
-            set(app.LocationRefresh,   'Tooltip', 'Retorna aos valores constantes em base')
-            set(app.ImageEdit,         'Tooltip', 'Habilita ou desabilita edição das coordenadas da estação')
-            set(app.EstEditionConfirm, 'Tooltip', 'Confirma edição')
-            set(app.EstEditionCancel,  'Tooltip', 'Cancela edição')
-
-            set(app.importar, 'Tooltip', 'Abre planilha contendo medidas')
-            set(app.exportar, 'Tooltip', 'Salva as medidas em planilha')
-
-            % Árvore de medições: seleção múltipla, menu de contexto (editar/excluir)
-            % e exclusão pela tecla DELETE (tratada no KeyPressFcn da figura, pois
-            % o uitree não possui esse callback).
-            app.TreeMedidas.Multiselect = 'on';
-
-            app.TreeContextMenu = uicontextmenu(app.UIFigure);
-
-            app.EditNodeMenu = uimenu(app.TreeContextMenu);
-            app.EditNodeMenu.Text = '✏️ Editar';
-            app.EditNodeMenu.MenuSelectedFcn = createCallbackFcn(app, @onTreeMenuSelected, true);
-
-            app.DeleteNodeMenu = uimenu(app.TreeContextMenu);
-            app.DeleteNodeMenu.Text = '🗑️ Excluir';
-            app.DeleteNodeMenu.MenuSelectedFcn = createCallbackFcn(app, @onTreeMenuSelected, true);
-
-            app.TreeMedidas.ContextMenu = app.TreeContextMenu;
-
-            app.PreviousKeyPressFcn = app.UIFigure.WindowKeyPressFcn;
-            app.UIFigure.WindowKeyPressFcn = createCallbackFcn(app, @onKeyPressed, true);
-            app.TreeMedidas.DeleteFcn = createCallbackFcn(app, @onTreeDeleted, true);
+            try
+                sendEventToHTMLSource(app.callingApp.jsBackDoor, 'initializeComponents', { ...
+                    struct('appName', appName, 'dataTag', app.StationLocationPanel.UserData.id, 'style', struct('borderRadius', '5px')), ...
+                    struct('appName', appName, 'dataTag', app.SensorPanel.UserData.id, 'style', struct('borderRadius', '5px')), ...
+                    struct('appName', appName, 'dataTag', app.MeasPanel.UserData.id, 'style', struct('borderRadius', '5px')), ...
+                    ...
+                    struct('appName', appName, 'dataTag', app.Refresh.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Restaurar valores iniciais', 'zIndex', 901)), ...
+                    struct('appName', appName, 'dataTag', app.ToggleEditMode.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Ativar ou desativar edição', 'zIndex', 901)), ...
+                    struct('appName', appName, 'dataTag', app.ConfirmEdition.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Confirmar alterações', 'zIndex', 901)), ...
+                    struct('appName', appName, 'dataTag', app.CancelEdition.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Cancelar alterações', 'zIndex', 901)), ...
+                    struct('appName', appName, 'dataTag', app.ImportButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Importar medições', 'zIndex', 901)), ...
+                    struct('appName', appName, 'dataTag', app.ExportButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Exportar medições em planilha de referência do PM-RNI', 'zIndex', 901)) ...
+                });
+            catch
+            end
         end
 
         %-----------------------------------------------------------------%
-        % ## MAPA ##
-        %-----------------------------------------------------------------%
-        function createMap(app)
-            app.Panel.AutoResizeChildren = 'off';
-            app.Panel.BorderType         = 'none';
+        function initialValues(app, stationIdx)
+            set([app.StationLocationPanel, app.SensorPanel, app.MeasPanel], 'BorderColor', [0.8 0.8 0.8])
+            
+            app.UIAxes = plot.axesCreationController(app.AxesContainer, app.mainApp.General);
+            addStyle(app.AddedMeas, uistyle('Interpreter', 'html'))
 
-            app.UIAxes = plot.axesCreationController(app.Panel, app.mainApp.General);
+            limits = [datetime([2024 1 1]), datetime('tomorrow')-seconds(1)];
+            app.MeasDate.Limits = limits;
+
+            loadEquipmentTable(app)
+            loadSelectedStation(app, stationIdx)
+
+            updateEquipmentItems(app, 'all')
         end
 
         %-----------------------------------------------------------------%
@@ -150,8 +142,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             delete(findobj(app.UIAxes.Children, 'Tag', 'Station'))
 
             General   = app.mainApp.General;
-            latitude  = app.Latitude_3.Value;
-            longitude = app.Longitude_3.Value;
+            latitude  = app.StationLatitude.Value;
+            longitude = app.StationLongitude.Value;
             DIST_km   = General.context.MONITORINGPLAN.maxMeasurementDistanceKm;
 
             % Círculo entorno da estação, igual ao exibido em auxApp.winMonitoringPlan.
@@ -191,7 +183,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             end
 
             hROI = images.roi.Point(app.UIAxes, ...
-                'Position',   [app.Latitude_3.Value, app.Longitude_3.Value], ...
+                'Position',   [app.StationLatitude.Value, app.StationLongitude.Value], ...
                 'Color',      app.mainApp.General.plot.selectedStation.color, ...
                 'MarkerSize', 12,                                             ...
                 'Deletable',  false,                                          ...
@@ -213,8 +205,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 case 'ROIMoved'
                     plot.axes.Interactivity.DefaultEnable(app.UIAxes)
 
-                    app.Latitude_3.Value  = round(min(max(hROI.Position(1), -90),  90),  6);
-                    app.Longitude_3.Value = round(min(max(hROI.Position(2), -180), 180), 6);
+                    app.StationLatitude.Value  = round(min(max(hROI.Position(1), -90),  90),  6);
+                    app.StationLongitude.Value = round(min(max(hROI.Position(2), -180), 180), 6);
                     plotStation(app, false)
             end
         end
@@ -226,26 +218,26 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 editionStatus char {mustBeMember(editionStatus, {'on', 'off'})}
             end
 
-            hEditFields = [app.Latitude_3, app.Longitude_3];
+            hEditFields = [app.StationLatitude, app.StationLongitude];
 
             switch editionStatus
                 case 'on'
                     app.IsStationEditing = true;
-                    app.ImageEdit.ImageSource = 'Edit_32Filled.png';
+                    app.ToggleEditMode.ImageSource = 'Edit_32Filled.png';
                     set(hEditFields, 'Editable', true)
 
-                    app.GridLayout7.ColumnWidth(end-1:end) = {18, 18};
-                    app.EstEditionConfirm.Enable = 1;
-                    app.EstEditionCancel.Enable  = 1;
+                    app.StationLocationLabelGrid.ColumnWidth(end-1:end) = {18, 18};
+                    app.ConfirmEdition.Enable = 1;
+                    app.CancelEdition.Enable  = 1;
 
                 case 'off'
                     app.IsStationEditing = false;
-                    app.ImageEdit.ImageSource = 'Edit_32.png';
+                    app.ToggleEditMode.ImageSource = 'Edit_32.png';
                     set(hEditFields, 'Editable', false)
 
-                    app.GridLayout7.ColumnWidth(end-1:end) = {0, 0};
-                    app.EstEditionConfirm.Enable = 0;
-                    app.EstEditionCancel.Enable  = 0;
+                    app.StationLocationLabelGrid.ColumnWidth(end-1:end) = {0, 0};
+                    app.ConfirmEdition.Enable = 0;
+                    app.CancelEdition.Enable  = 0;
             end
 
             if ~isempty(app.UIAxes) && isvalid(app.UIAxes)
@@ -268,7 +260,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             delete(findobj(app.UIAxes.Children, 'Tag', 'Measures'))
             delete(findobj(app.UIAxes.Children, 'Tag', 'RiskMeasures'))
 
-            nodes = app.TreeMedidas.Children;
+            nodes = app.AddedMeas.Children;
             if ~isempty(nodes)
                 measurements = [nodes.NodeData];
                 measTable    = table([measurements.Latitude]', [measurements.Longitude]', [measurements.FieldValue]', ...
@@ -287,7 +279,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % (ROI) que pode ser arrastado.
             delete(findobj(app.UIAxes.Children, 'Tag', 'MeasurementPoint'))
 
-            selectedNodes = app.TreeMedidas.SelectedNodes;
+            selectedNodes = app.AddedMeas.SelectedNodes;
             for ii = 1:numel(selectedNodes)
                 measurement = selectedNodes(ii).NodeData;
 
@@ -309,7 +301,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function rgb = measurementColor(app, fieldValue)
-            nodes     = app.TreeMedidas.Children;
+            nodes     = app.AddedMeas.Children;
             allValues = [nodes.NodeData];
             allValues = [allValues.FieldValue];
 
@@ -331,14 +323,14 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function ensureMeasuresVisible(app)
-            nodes = app.TreeMedidas.Children;
+            nodes = app.AddedMeas.Children;
             if isempty(nodes)
                 return
             end
 
             measurements = [nodes.NodeData];
-            latitudes    = [measurements.Latitude,  app.Latitude_3.Value];
-            longitudes   = [measurements.Longitude, app.Longitude_3.Value];
+            latitudes    = [measurements.Latitude,  app.StationLatitude.Value];
+            longitudes   = [measurements.Longitude, app.StationLongitude.Value];
 
             if all(latitudes  >= app.UIAxes.LatitudeLimits(1)  & latitudes  <= app.UIAxes.LatitudeLimits(2) & ...
                    longitudes >= app.UIAxes.LongitudeLimits(1) & longitudes <= app.UIAxes.LongitudeLimits(2))
@@ -374,8 +366,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
                     % Mantém coerente o formulário, caso a medida esteja em edição.
                     if isscalar(app.EditingNode) && isvalid(app.EditingNode) && (app.EditingNode == node)
-                        app.Latitude.Value  = measurement.Latitude;
-                        app.Longitude.Value = measurement.Longitude;
+                        app.MeasLatitude.Value  = measurement.Latitude;
+                        app.MeasLongitude.Value = measurement.Longitude;
                     end
 
                     plotMeasures(app)
@@ -392,8 +384,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             app.StationIdx              = stationIdx;
             app.StationId               = double(stationTable.("Estação")(stationIdx));
-            app.Latitude_3.Value        = stationTable.("Latitude")(stationIdx);
-            app.Longitude_3.Value       = stationTable.("Longitude")(stationIdx);
+            app.StationLatitude.Value        = stationTable.("Latitude")(stationIdx);
+            app.StationLongitude.Value       = stationTable.("Longitude")(stationIdx);
 
             app.StationInfo = struct( ...
                 'Service',      char(string(stationTable.("Serviço")(stationIdx))),   ...
@@ -402,7 +394,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 'Municipality', char(string(stationTable.("Município")(stationIdx))), ...
                 'UF',           char(string(stationTable.("UF")(stationIdx))));
 
-            app.StationCoordinates = struct('Latitude', app.Latitude_3.Value, 'Longitude', app.Longitude_3.Value);
+            app.StationCoordinates = struct('Latitude', app.StationLatitude.Value, 'Longitude', app.StationLongitude.Value);
             updateStationNumber(app)
             updateLocationRefresh(app)
             updateLocationPanelLayout(app, 'off')
@@ -410,8 +402,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function updateStationNumber(app)
-            app.StationNumber.Text = sprintf(' Estação Nº: %d  |  Latitude: %.6f  |  Longitude: %.6f', ...
-                app.StationId, app.StationCoordinates.Latitude, app.StationCoordinates.Longitude);
+            app.Title.Text{1} = sprintf('<b>Registro manual de medições em torno da Estação nº %d</b>', app.StationId);
         end
 
         %-----------------------------------------------------------------%
@@ -427,33 +418,40 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                            (stationTable.("Long")(app.StationIdx) ~= stationTable.("Longitude")(app.StationIdx));
             end
 
-            app.LocationRefresh.Visible = isEdited;
+            app.Refresh.Visible = isEdited;
+        end
+
+        %-----------------------------------------------------------------%
+        function measurements = projectMeasurements(app)
+            % Medidas da estação registradas no projeto 
+            % (app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement).
+            manualTable = app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement;
+            manualTable = manualTable(manualTable.Station == app.StationId, :);
+
+            measurements = struct([]);
+            for ii = 1:height(manualTable)
+                measurements(ii).Timestamp    = manualTable.Timestamp(ii);
+                measurements(ii).Latitude     = manualTable.Latitude(ii);
+                measurements(ii).Longitude    = manualTable.Longitude(ii);
+                measurements(ii).Altitude     = manualTable.Altitude(ii);
+                measurements(ii).FieldValue   = manualTable.FieldValue(ii);
+                measurements(ii).Sensor       = char(manualTable.Sensor{ii});
+                measurements(ii).SIADS        = char(manualTable.SIADS{ii});
+                measurements(ii).SerialNumber = char(manualTable.SerialNumber{ii});
+            end
         end
 
         %-----------------------------------------------------------------%
         function loadStationMeasurements(app)
-            % A árvore reflete as medidas da estação registradas no projeto 
-            % (app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement).
-            delete(app.TreeMedidas.Children)
+            % Único ponto de criação dos nós de app.AddedMeas: a árvore reflete 
+            % as medidas da estação registradas no projeto. Deve ser chamada 
+            % após a atualização efetiva do projeto (syncManualMeasurements).
+            delete(app.AddedMeas.Children)
             app.EditingNode = [];
 
-            manualTable = app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement;
-            manualTable = manualTable(manualTable.Station == app.StationId, :);
-
-            for ii = 1:height(manualTable)
-                measurement = struct( ...
-                    'Timestamp',    manualTable.Timestamp(ii),       ...
-                    'Latitude',     manualTable.Latitude(ii),        ...
-                    'Longitude',    manualTable.Longitude(ii),       ...
-                    'Altitude',     manualTable.Altitude(ii),        ...
-                    'FieldValue',   manualTable.FieldValue(ii),      ...
-                    'Sensor',       char(manualTable.Sensor{ii}),       ...
-                    'SIADS',        char(manualTable.SIADS{ii}),        ...
-                    'SerialNumber', char(manualTable.SerialNumber{ii}));
-
-                uitreenode(app.TreeMedidas, ...
-                    'Text',     measurementNodeText(app, measurement), ...
-                    'NodeData', measurement);
+            measurements = projectMeasurements(app);
+            for ii = 1:numel(measurements)
+                uitreenode(app.AddedMeas, 'Text', measurementNodeText(app, measurements(ii)), 'NodeData', measurements(ii), 'ContextMenu', app.TreeContextMenu);
             end
         end
 
@@ -463,7 +461,6 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % da medição são mantidos, facilitando o registro em estações 
             % sucessivas com o mesmo equipamento.
             app.EditingNode = [];
-            clearMeasurementFields(app)
 
             loadStationData(app, stationIdx)
             loadStationMeasurements(app)
@@ -474,12 +471,12 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function confirmStationEdition(app)
-            if isempty(app.Latitude_3.Value) || isempty(app.Longitude_3.Value)
+            if isempty(app.StationLatitude.Value) || isempty(app.StationLongitude.Value)
                 ui.Dialog(app.UIFigure, 'warning', 'Informe a latitude e a longitude da estação.');
                 return
             end
 
-            newCoordinates = struct('Latitude', app.Latitude_3.Value, 'Longitude', app.Longitude_3.Value);
+            newCoordinates = struct('Latitude', app.StationLatitude.Value, 'Longitude', app.StationLongitude.Value);
             isEdited       = ~isequal(newCoordinates, app.StationCoordinates);
 
             app.StationCoordinates = newCoordinates;
@@ -502,15 +499,15 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % Retorna aos valores constantes em base ("Lat" e "Long").
             stationTable = app.mainApp.projectData.modules.MONITORINGPLAN.stationTable;
 
-            app.Latitude_3.Value  = stationTable.("Lat")(app.StationIdx);
-            app.Longitude_3.Value = stationTable.("Long")(app.StationIdx);
+            app.StationLatitude.Value  = stationTable.("Lat")(app.StationIdx);
+            app.StationLongitude.Value = stationTable.("Long")(app.StationIdx);
             confirmStationEdition(app)
         end
 
         %-----------------------------------------------------------------%
         function cancelStationEdition(app)
-            app.Latitude_3.Value  = app.StationCoordinates.Latitude;
-            app.Longitude_3.Value = app.StationCoordinates.Longitude;
+            app.StationLatitude.Value  = app.StationCoordinates.Latitude;
+            app.StationLongitude.Value = app.StationCoordinates.Longitude;
 
             updateLocationPanelLayout(app, 'off')
             plotStation(app, false)    
@@ -568,12 +565,12 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             filteredTable = app.EquipmentTable;
 
-            if ismember(filterUntil, {'UG', 'MarcaModelo'}) && ~isempty(app.UGatualDropDown.Value)
-                filteredTable = filteredTable(filteredTable.("UG Atual") == string(app.UGatualDropDown.Value), :);
+            if ismember(filterUntil, {'UG', 'MarcaModelo'}) && ~isempty(app.SensorUnit.Value)
+                filteredTable = filteredTable(filteredTable.("UG Atual") == string(app.SensorUnit.Value), :);
             end
 
-            if strcmp(filterUntil, 'MarcaModelo') && ~isempty(app.MarcaModeloDropDown.Value)
-                filteredTable = filteredTable(filteredTable.MarcaModelo == string(app.MarcaModeloDropDown.Value), :);
+            if strcmp(filterUntil, 'MarcaModelo') && ~isempty(app.SensorModel.Value)
+                filteredTable = filteredTable(filteredTable.MarcaModelo == string(app.SensorModel.Value), :);
             end
         end
 
@@ -590,16 +587,16 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             emptyItem = {''};
 
             if ismember(changedField, {'all'})
-                app.UGatualDropDown.Items = [emptyItem, cellstr(unique(app.EquipmentTable.("UG Atual")))'];
+                app.SensorUnit.Items = [emptyItem, cellstr(unique(app.EquipmentTable.("UG Atual")))'];
             end
 
             if ismember(changedField, {'all', 'UG'})
                 equipTable = filterEquipmentTable(app, 'UG');
-                setDropDownItems(app, app.MarcaModeloDropDown, [emptyItem, cellstr(unique(equipTable.MarcaModelo))'])
+                setDropDownItems(app, app.SensorModel, [emptyItem, cellstr(unique(equipTable.MarcaModelo))'])
             end
 
             equipTable = filterEquipmentTable(app, 'MarcaModelo');
-            setDropDownItems(app, app.PatrimnioSIADSNdeSrieDropDown, [emptyItem, cellstr(unique(equipTable.SIADSSerial))'])
+            setDropDownItems(app, app.SensorId, [emptyItem, cellstr(unique(equipTable.SIADSSerial))'])
         end
 
         %-----------------------------------------------------------------%
@@ -620,42 +617,24 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % "Patrimônio SIADS / Nº de Série" selecionado (vazio se nenhum).
             equipRow = app.EquipmentTable([], :);
 
-            if isempty(app.PatrimnioSIADSNdeSrieDropDown.Value)
+            if isempty(app.SensorId.Value)
                 return
             end
 
             equipTable = filterEquipmentTable(app, 'MarcaModelo');
-            equipRow   = equipTable(equipTable.SIADSSerial == string(app.PatrimnioSIADSNdeSrieDropDown.Value), :);
+            equipRow   = equipTable(equipTable.SIADSSerial == string(app.SensorId.Value), :);
             equipRow   = equipRow(1:min(1, height(equipRow)), :);
         end
 
         %-----------------------------------------------------------------%
         function clearEquipmentFields(app)
-            set([app.UGatualDropDown, app.MarcaModeloDropDown, app.PatrimnioSIADSNdeSrieDropDown], 'Items', {''}, 'Value', '')
+            set([app.SensorUnit, app.SensorModel, app.SensorId], 'Items', {''}, 'Value', '')
             updateEquipmentItems(app, 'all')
         end
 
         %-----------------------------------------------------------------%
-        function clearMeasurementFields(app)
-            % Campos obrigatórios ficam vazios (0 é um valor válido); Altitude é 
-             % opcional e inicia em 0. A data da medição é mantida.
-            set([app.Latitude, app.Longitude, app.Medida], 'Value', [])
-            set(app.Altitude, 'Value', 0)
-            app.Hora.Value = '';
-        end
-
-        %-----------------------------------------------------------------%
-        function clearForm(app)
-             % Os campos do sensor e da medição iniciam vazios.
-            clearEquipmentFields(app)
-            app.Datadamedicao.Value = NaT;
-            app.EditingNode         = [];
-            clearMeasurementFields(app)
-        end
-
-        %-----------------------------------------------------------------%
         function measurements = nodeMeasurements(app)
-            nodes = app.TreeMedidas.Children;
+            nodes = app.AddedMeas.Children;
             if isempty(nodes)
                 measurements = struct([]);
             else
@@ -669,13 +648,18 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         end
 
         %-----------------------------------------------------------------%
-        function syncManualMeasurements(app, referenceMeasurements)
+        function syncManualMeasurements(app, referenceMeasurements, allMeasurements)
             % Registra em app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement 
-            % as medidas da árvore pertencentes aos conjuntos (estação + sensor 
+            % as medidas pertencentes aos conjuntos (estação + sensor 
             % + nº de série) das medidas de referência. Conjuntos que ficaram 
-            % sem medidas são removidos do projeto.
-            allMeasurements = nodeMeasurements(app);
-            allKeys         = strings(1, numel(allMeasurements));
+            % sem medidas são removidos do projeto. Por padrão, o universo de 
+            % medidas é o da árvore; na inclusão e na importação ele é informado 
+            % em "allMeasurements", já que a árvore só é atualizada depois 
+            % do projeto (loadStationMeasurements).
+            if nargin < 3
+                allMeasurements = nodeMeasurements(app);
+            end
+            allKeys = strings(1, numel(allMeasurements));
             for ii = 1:numel(allMeasurements)
                 allKeys(ii) = measurementKey(app, allMeasurements(ii));
             end
@@ -708,94 +692,83 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 return
             end
 
-            app.UGatualDropDown.Value = char(equipRow.("UG Atual")(1));
+            app.SensorUnit.Value = char(equipRow.("UG Atual")(1));
             updateEquipmentItems(app, 'UG')
-            app.MarcaModeloDropDown.Value = char(equipRow.MarcaModelo(1));
+            app.SensorModel.Value = char(equipRow.MarcaModelo(1));
             updateEquipmentItems(app, 'MarcaModelo')
-            app.PatrimnioSIADSNdeSrieDropDown.Value = char(equipRow.SIADSSerial(1));
+            app.SensorId.Value = char(equipRow.SIADSSerial(1));
         end
 
         %-----------------------------------------------------------------%
         function addMeasurement(app)
-            % Latitude, Longitude e Medida são obrigatórios; Altitude é opcional.
-            requiredFields = {app.Latitude, app.Longitude, app.Medida};
-            requiredLabels = {'Latitude', 'Longitude', 'Medição'};
+            invalidFields = {};
+
+            if isnat(app.MeasDate.Value)
+                invalidFields{end+1} = 'Data da medição';
+            end
+
+            timeOfDay = parseTimeOfDay(app, app.MeasTime.Value);
+            if isempty(timeOfDay)
+                invalidFields{end+1} = 'Hora da medição';
+            end
+
+            requiredFields = {app.MeasLatitude, app.MeasLongitude, app.MeasLevel, app.MeasHeight};
+            requiredLabels = {'Latitude', 'Longitude', 'Nível (V/m)', 'Altura'};
             missingFields  = cellfun(@(x) isempty(x.Value), requiredFields);
 
             if any(missingFields)
-                ui.Dialog(app.UIFigure, 'warning', sprintf('Preencha o(s) campo(s) obrigatório(s): %s.', strjoin(requiredLabels(missingFields), ', ')));
-                focus(requiredFields{find(missingFields, 1)})
+                invalidFields = [invalidFields, requiredLabels(missingFields)];
+            end
+
+            if ~isempty(invalidFields)
+                ui.Dialog(app.UIFigure, 'warning', sprintf('Preencha os campos obrigatórios: %s.', textFormatGUI.cellstr2FriendlyListWithQuotes(invalidFields)));
                 return
             end
 
-            if isnat(app.Datadamedicao.Value)
-                ui.Dialog(app.UIFigure, 'warning', 'Preencha o campo obrigatório: Data da medição.');
-                focus(app.Datadamedicao)
-                return
-            end
-
-            timeOfDay = parseTimeOfDay(app, app.Hora.Value);
-            if isempty(timeOfDay)
-                ui.Dialog(app.UIFigure, 'warning', 'Informe a hora da medição no formato HH:MM (ou HH:MM:SS).');
-                focus(app.Hora)
-                return
-            end
-
-            timestamp = dateshift(app.Datadamedicao.Value, 'start', 'day') + timeOfDay;
-            timestamp.Format = 'dd/MM/yyyy HH:mm:ss';
+            measuredAt = dateshift(app.MeasDate.Value, 'start', 'day') + timeOfDay;
+            measuredAt.Format = 'dd/MM/yyyy HH:mm:ss';
 
             equipRow = selectedEquipment(app);
-            if isempty(app.MarcaModeloDropDown.Value) || isempty(equipRow)
-                requiredField = app.MarcaModeloDropDown;
-                if ~isempty(app.MarcaModeloDropDown.Value)
-                    requiredField = app.PatrimnioSIADSNdeSrieDropDown;
-                end
-                ui.Dialog(app.UIFigure, 'warning', 'Preencha os campos obrigatórios de identificação do sensor: Marca / Modelo e Patrimônio SIADS / Nº de Série.');
-                focus(requiredField)
+            if isempty(app.SensorModel.Value) || isempty(equipRow)
+                ui.Dialog(app.UIFigure, 'warning', 'Preencha os campos obrigatórios de identificação do sensor: "Marca/Modelo" e "Identificação"');
                 return
             end
 
             measurement = struct( ...
-                'Timestamp',    timestamp, ...
-                'Latitude',     app.Latitude.Value,  ...
-                'Longitude',    app.Longitude.Value, ...
-                'Altitude',     app.Altitude.Value,  ...
-                'FieldValue',   app.Medida.Value,    ...
+                'Timestamp',    measuredAt, ...
+                'Latitude',     app.MeasLatitude.Value,  ...
+                'Longitude',    app.MeasLongitude.Value, ...
+                'Altitude',     app.MeasHeight.Value,  ...
+                'FieldValue',   app.MeasLevel.Value,    ...
                 'Sensor',       char(equipRow.MarcaModelo(1)),         ...
                 'SIADS',        char(equipRow.("Patrimônio SIADS")(1)), ...
-                'SerialNumber', char(equipRow.("Nº de Série")(1)));
+                'SerialNumber', char(equipRow.("Nº de Série")(1)) ...
+            );
 
             % Caso a medida em edição pertença a outro sensor, o conjunto de
             % origem também precisa ser atualizado no projeto.
+            allMeasurements       = projectMeasurements(app);
             referenceMeasurements = measurement;
 
             if isscalar(app.EditingNode) && isvalid(app.EditingNode)
-                referenceMeasurements(end+1) = app.EditingNode.NodeData;
-                app.EditingNode.Text     = measurementNodeText(app, measurement);
-                app.EditingNode.NodeData = measurement;
-            else
-                % Após "Limpar" a árvore fica vazia, mas o projeto mantém as medidas: 
-                % elas são recarregadas para não serem sobrescritas na sincronização.
-                if isempty(app.TreeMedidas.Children)
-                    loadStationMeasurements(app)
-                end
-                uitreenode(app.TreeMedidas, ...
-                    'Text',     measurementNodeText(app, measurement), ...          
-                    'NodeData', measurement);
-            end
-            app.EditingNode = [];
+                editedMeasurement = app.EditingNode.NodeData;
+                referenceMeasurements(end+1) = editedMeasurement;
 
-            syncManualMeasurements(app, referenceMeasurements)
+                editedIdx = find(arrayfun(@(x) isequal(x, editedMeasurement), allMeasurements), 1);
+                allMeasurements(editedIdx) = [];
+            end
+            allMeasurements = [allMeasurements, measurement];
+
+            syncManualMeasurements(app, referenceMeasurements, allMeasurements)
+            loadStationMeasurements(app)
 
             refreshMeasurementPlot(app)
             ensureMeasuresVisible(app)
-            clearMeasurementFields(app)
-            focus(app.Latitude)
         end
 
         %-----------------------------------------------------------------%
         function editSelectedMeasurement(app)
-            selectedNodes = app.TreeMedidas.SelectedNodes;
+            selectedNodes = app.AddedMeas.SelectedNodes;
             if ~isscalar(selectedNodes)
                 ui.Dialog(app.UIFigure, 'warning', 'Selecione um único nó da árvore de medições para editar.');
                 return
@@ -803,29 +776,28 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             measurement = selectedNodes.NodeData;
 
-            app.Latitude.Value      = measurement.Latitude;
-            app.Longitude.Value     = measurement.Longitude;
-            app.Altitude.Value      = measurement.Altitude;
-            app.Medida.Value        = measurement.FieldValue;
-            app.Datadamedicao.Value = dateshift(measurement.Timestamp, 'start', 'day');
-            app.Hora.Value          = char(string(measurement.Timestamp, 'HH:mm:ss'));
+            app.MeasLatitude.Value      = measurement.Latitude;
+            app.MeasLongitude.Value     = measurement.Longitude;
+            app.MeasHeight.Value      = measurement.Altitude;
+            app.MeasLevel.Value        = measurement.FieldValue;
+            app.MeasDate.Value = dateshift(measurement.Timestamp, 'start', 'day');
+            app.MeasTime.Value          = char(string(measurement.Timestamp, 'HH:mm'));
             setEquipmentFields(app, measurement.SIADS)
 
             % O nó é atualizado (e não duplicado) quando o ícone "Adicionar" for acionado.
             app.EditingNode = selectedNodes;
-            focus(app.Latitude)
+            focus(app.MeasLatitude)
         end
 
         %-----------------------------------------------------------------%
         function deleteSelectedMeasurements(app)
-            selectedNodes = app.TreeMedidas.SelectedNodes;
+            selectedNodes = app.AddedMeas.SelectedNodes;
             if isempty(selectedNodes)
                 return
             end
 
             if ~isempty(app.EditingNode) && any(selectedNodes == app.EditingNode)
                 app.EditingNode = [];
-                clearMeasurementFields(app)
             end
             deletedMeasurements = [selectedNodes.NodeData];
             delete(selectedNodes)
@@ -835,46 +807,35 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function timeOfDay = parseTimeOfDay(app, timeText)
-            % Retorna duration (hora do dia) ou [] caso o texto seja inválido.
+            % Retorna duration (hora do dia) ou [] caso o texto não seja um HH:MM válido.
             timeOfDay = [];
-            tokens    = regexp(strtrim(timeText), '^(\d{1,2}):(\d{2})(?::(\d{2}))?$', 'tokens', 'once');
+            tokens    = regexp(strtrim(timeText), '^(\d{2}):(\d{2})$', 'tokens', 'once');
             if isempty(tokens)
                 return
             end
 
-            % Segundos são opcionais: o regexp omite o token não casado.
-            hms = zeros(1, 3);
-            hms(1:numel(tokens)) = str2double(tokens);
-            hms(isnan(hms)) = 0;
-            if hms(1) > 23 || hms(2) > 59 || hms(3) > 59
+            hm = str2double(tokens);
+            if hm(1) > 23 || hm(2) > 59
                 return
             end
 
-            timeOfDay = duration(hms(1), hms(2), hms(3));
+            timeOfDay = duration(hm(1), hm(2), 0);
         end
 
         %-----------------------------------------------------------------%
         function htmlText = measurementNodeText(app, measurement)
-            labelStyle = 'color: #808080; font-size: 10px;';
-            indent     = repmat('&nbsp;', 1, 8);
-            separator  = '&nbsp;&nbsp;<span style="color: #BEBEBE;">|</span>&nbsp;&nbsp;';
-
             htmlText   = sprintf([ ...
-                '<span style="font-weight: bold; color: #0072BD;">🕒 %s</span><br>' ...
-                '%s🌐 %.6f°&nbsp;&nbsp;%.6f°<br>' ...
-                '%s<span style="font-weight: bold; color: #D95319;">⚡ %.1f V/m</span>%s' ...
-                '<span style="%s">ALT</span> %.1f m'], ...
-                char(measurement.Timestamp), ...
-                indent, measurement.Latitude, measurement.Longitude, ...
-                indent, measurement.FieldValue, separator, ...
-                labelStyle, measurement.Altitude);
+                '<br><font style="font-size: 12px; font-weight: bold; ' ...
+                'color: #000000;">%.1f V/m</font><br>🕒 %s</font><br>' ...
+                '🌐 (%.6f°, %.6f°, %.1f m)<br><br>' ...
+            ], measurement.FieldValue, char(measurement.Timestamp), measurement.Latitude, measurement.Longitude, measurement.Altitude);
         end
 
         %-----------------------------------------------------------------%
         function saveMeasurements(app)
             % As medidas já foram registradas no projeto ao serem adicionadas; 
             % aqui são apenas exportadas para planilha (uma por sensor).
-            if isempty(app.TreeMedidas.Children)
+            if isempty(app.AddedMeas.Children)
                 ui.Dialog(app.UIFigure, 'warning', 'Adicione ao menos uma medição à árvore de medições.');
                 return
             end
@@ -972,7 +933,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             end
             ipcMainMatlabCallsHandler(app.mainApp, app, 'onUpdateLastVisitedFolder', fileFolder)
 
-            if ~isempty(app.TreeMedidas.Children)
+            if ~isempty(app.AddedMeas.Children)
                 userSelection = ui.Dialog(app.UIFigure, 'uiconfirm', 'A estação da planilha será carregada e as medidas já registradas para o mesmo sensor serão substituídas pelas da planilha. Deseja continuar?', {'Sim', 'Não'}, 2, 2);
                 if userSelection == "Não"
                     return
@@ -1003,53 +964,50 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             stationIdx   = find(double(stationTable.("Estação")) == data.Station & ...
                                 string(stationTable.("Município")) == string(data.Municipality) & ...
                                 string(stationTable.("UF")) == string(data.UF), 1);
-            
-            clearForm(app)
 
             if ~isempty(stationIdx)
                 loadStationData(app, stationIdx)
             else
                 app.StationIdx              = [];
                 app.StationId               = data.Station;
-                app.Latitude_3.Value        = data.StationLatitude;
-                app.Longitude_3.Value       = data.StationLongitude;
+                app.StationLatitude.Value        = data.StationLatitude;
+                app.StationLongitude.Value       = data.StationLongitude;
                 app.StationInfo             = struct('Service', data.Service, 'Entity', data.Entity, 'UD', data.UD, 'Municipality', data.Municipality, 'UF', data.UF);
                 app.StationCoordinates      = struct('Latitude', data.StationLatitude, 'Longitude', data.StationLongitude);
                 updateStationNumber(app)
                 updateLocationRefresh(app)
                 updateLocationPanelLayout(app, 'off')
             end
-            loadStationMeasurements(app)
             plotStation(app)
 
             [sensor, siads, serial, msgWarning] = importedEquipment(app, data.Sensor, data.SIADS);
             importedKey = strjoin(string({sensor, siads, serial}), '|');
 
-            nodes = app.TreeMedidas.Children;
-            for ii = numel(nodes):-1:1
-                if measurementKey(app, nodes(ii).NodeData) == importedKey
-                    delete(nodes(ii))
-                end
+            % As medidas já registradas para o mesmo sensor são substituídas.
+            allMeasurements = projectMeasurements(app);
+            keepLogical     = true(1, numel(allMeasurements));
+            for ii = 1:numel(allMeasurements)
+                keepLogical(ii) = measurementKey(app, allMeasurements(ii)) ~= importedKey;
             end
+            allMeasurements = allMeasurements(keepLogical);
 
             for ii = 1:height(data.Measurements)
                 measurement = table2struct(data.Measurements(ii, :));
-                measurement.Sensor       = sensor;
-                measurement.SIADS        = siads;
+                measurement.Sensor = sensor;
+                measurement.SIADS = siads;
                 measurement.SerialNumber = serial;
 
-                uitreenode(app.TreeMedidas, ...
-                    'Text',     measurementNodeText(app, measurement), ...
-                    'NodeData', measurement);
+                allMeasurements = [allMeasurements, measurement];
             end
 
             reference = struct('Sensor', sensor, 'SIADS', siads, 'SerialNumber', serial);
-            syncManualMeasurements(app, reference)
+            syncManualMeasurements(app, reference, allMeasurements)
+            loadStationMeasurements(app)
 
             % Os campos do sensor e a data da medição são preenchidos para que o 
             % registro de novas medidas prossiga com o mesmo equipamento.
             setEquipmentFields(app, siads)
-            app.Datadamedicao.Value = dateshift(data.Measurements.Timestamp(end), 'start', 'day');
+            app.MeasDate.Value = dateshift(data.Measurements.Timestamp(end), 'start', 'day');
             
             refreshMeasurementPlot(app)
             ensureMeasuresVisible(app)
@@ -1088,12 +1046,9 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                        
             try
                 appEngine.boot(app, app.Role, mainApp, callingApp)
-                configureComponents(app)
-                createMap(app)
-                loadEquipmentTable(app)
-                clearForm(app) 
-                addStyle(app.TreeMedidas, uistyle('Interpreter', 'html'))
-                loadSelectedStation(app, stationIdx)
+
+                applyJSCustomizations(app)
+                initialValues(app, stationIdx)
                 
             catch ME
                 ui.Dialog(app.UIFigure, 'error', getReport(ME), 'CloseFcn', @(~,~)closeFcn(app));
@@ -1108,36 +1063,42 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             
         end
 
-        % Image clicked function: exportar, importar
+        % Image clicked function: ExportButton, ImportButton
         function onImportExportImageClicked(app, event)
             
             switch event.Source
-                case app.exportar
+                case app.ExportButton
                     saveMeasurements(app)
 
-                case app.importar
+                case app.ImportButton
                     openMeasurementFile(app)
             end
 
         end
 
-        % Value changed function: Hora
-        % Value changing function: Hora
+        % Callback function: MeasTime, MeasTime
         function onHoraValueChanging(app, event)
 
             % Também executada ao confirmar o valor (colar texto, Enter, perda 
             % de foco), garantindo que letras e dígitos excedentes sejam 
-            % descartados. Mantém apenas dígitos e os agrupa em HH:MM:SS, injetando ":" 
+            % descartados. Mantém apenas dígitos e os agrupa em HH:MM, injetando ":" 
             % entre os grupos. Um dígito que não pode iniciar o grupo (hora > 2, 
-            % minuto/segundo > 5) é completado com zero à esquerda, de modo que 
-            % "909" resulte em "09:09". O separador só é inserido ao digitar 
+            % minuto > 5) é completado com zero à esquerda, de modo que 
+            % "909" resulte em "09:09". Hora > 23 é rejeitada (o segundo dígito 
+            % passa a iniciar os minutos). O separador só é inserido ao digitar 
             % o dígito seguinte, o que permite apagá-lo com Backspace.
+            % Ao confirmar um valor incompleto, completa com zeros à direita 
+            % ("10:2" -> "10:20"), de modo que o resultado seja sempre um 
+            % horário válido ou vazio.
             digits    = regexprep(event.Value, '\D', '');
-            maxFirst  = [2 5 5];
+            if strcmp(event.EventName, 'ValueChanged') && ~isempty(digits)
+                digits = [digits repmat('0', 1, max(0, 4-numel(digits)))];
+            end
+            maxFirst  = [2 5];
             parts     = {};
             pos       = 1;
 
-            for ii = 1:3
+            for ii = 1:2
                 if pos > numel(digits)
                     break
                 end
@@ -1165,73 +1126,32 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             formattedText = strjoin(parts, ':');
             if ~strcmp(formattedText, event.Value)
-                app.Hora.Value = formattedText;
+                app.MeasTime.Value = formattedText;
             end
 
         end
 
-        % Value changed function: Latitude
-        function onRequiredFieldEdited(app, event)
- 
-            event.Source.UserData = true;
-            
-        end
-
-        % Selection changed function: TreeMedidas
+        % Callback function: AddedMeas, DeleteNodeMenu
         function onTreeMenuSelected(app, event)
             
             switch event.Source
-                case app.EditNodeMenu
-                    editSelectedMeasurement(app)
-
                 case app.DeleteNodeMenu
                     deleteSelectedMeasurements(app)
 
-                case app.TreeMedidas
+                case app.AddedMeas
                     updateMeasurementSelection(app)   
             end
             
         end
 
-        % Key press function: UIFigure
-        function onKeyPressed(app, event)
-
-            if isa(app.PreviousKeyPressFcn, 'function_handle')
-                app.PreviousKeyPressFcn(app.UIFigure, event)
-            end
-        
-            if ~strcmp(event.Key, 'delete') || isempty(app.TreeMedidas.SelectedNodes)
-                return
-            end
-        
-            currentObject = app.UIFigure.CurrentObject;
-            isTextInput   = isa(currentObject, 'matlab.ui.control.EditField')        || ...
-                            isa(currentObject, 'matlab.ui.control.NumericEditField') || ...
-                            isa(currentObject, 'matlab.ui.control.DatePicker')       || ...
-                            isa(currentObject, 'matlab.ui.control.TextArea');
-        
-            if ~isTextInput
-                deleteSelectedMeasurements(app)
-            end
-        end
-
-        % Button down function: UIFigure
-        function onTreeDeleted(app, event)
-            if isvalid(app.UIFigure) && strcmp(app.UIFigure.BeingDeleted, 'off')
-                app.UIFigure.WindowKeyPressFcn = app.PreviousKeyPressFcn;
-            end
-            delete(app.TreeContextMenu)
-        end
-
-        % Value changed function: MarcaModeloDropDown, 
-        % ...and 2 other components
+        % Value changed function: SensorId, SensorModel, SensorUnit
         function onEquipamentChanged(app, event)
             
             switch event.Source
-                case app.UGatualDropDown
+                case app.SensorUnit
                     updateEquipmentItems(app, 'UG')
 
-                case app.MarcaModeloDropDown
+                case app.SensorModel
                     updateEquipmentItems(app, 'MarcaModelo')
             end
             
@@ -1266,48 +1186,48 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         end
 
-        % Image clicked function: EstEditionCancel, EstEditionConfirm, 
-        % ...and 2 other components
+        % Image clicked function: CancelEdition, ConfirmEdition, Refresh, 
+        % ...and 1 other component
         function onLocationEditionModeChanged(app, event)
             
            switch event.Source
-                case app.LocationRefresh
+                case app.Refresh
                     restoreStationCoordinates(app)
 
-                case app.ImageEdit
+                case app.ToggleEditMode
                     if app.IsStationEditing
                         cancelStationEdition(app)
                     else
                         updateLocationPanelLayout(app, 'on')
-                        focus(app.Latitude_3)
+                        focus(app.StationLatitude)
                     end
 
-                case app.EstEditionConfirm
+                case app.ConfirmEdition
                     confirmStationEdition(app)
 
-                case app.EstEditionCancel
+                case app.CancelEdition
                     cancelStationEdition(app)
             end 
 
         end
 
-        % Value changed function: Latitude_3
+        % Value changed function: StationLatitude
         function onStationCoordinatesChanged(app, event)
             
            plotStation(app, false)
             updateStationROI(app)
 
             switch event.Source
-                case app.Latitude_3
-                    focus(app.Longitude_3)
-                case app.Longitude_3
-                    focus(app.EstEditionConfirm)
+                case app.StationLatitude
+                    focus(app.StationLongitude)
+                case app.StationLongitude
+                    focus(app.ConfirmEdition)
             end
             
         end
 
-        % Image clicked function: Add
-        function onAddImageClicked(app, event)
+        % Image clicked function: AddMeasButton
+        function onAddMeasButtonImageClicked(app, event)
 
             addMeasurement(app)
             
@@ -1327,13 +1247,11 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             if isempty(Container)
                 app.UIFigure = uifigure('Visible', 'off');
                 app.UIFigure.AutoResizeChildren = 'off';
-                app.UIFigure.Position = [100 100 968 722];
+                app.UIFigure.Position = [100 100 1120 572];
                 app.UIFigure.Name = 'monitorRNI';
                 app.UIFigure.Icon = 'icon_48.png';
                 app.UIFigure.Resize = 'off';
                 app.UIFigure.CloseRequestFcn = createCallbackFcn(app, @closeFcn, true);
-                app.UIFigure.ButtonDownFcn = createCallbackFcn(app, @onTreeDeleted, true);
-                app.UIFigure.KeyPressFcn = createCallbackFcn(app, @onKeyPressed, true);
 
                 app.Container = app.UIFigure;
 
@@ -1355,393 +1273,411 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             % Create GridLayout
             app.GridLayout = uigridlayout(app.Container);
-            app.GridLayout.ColumnWidth = {22, 22, 180, 22, 1, '1x', 24, 24};
-            app.GridLayout.RowHeight = {44, 22, 60, 22, 121, 22, 179, 22, '1x', 1, 22};
+            app.GridLayout.ColumnWidth = {22, 185, 10, 172, 22, 22, 10, '1x', 24, 24};
+            app.GridLayout.RowHeight = {44, 22, 69, 22, 122, 22, '1x', 22};
             app.GridLayout.ColumnSpacing = 5;
             app.GridLayout.RowSpacing = 5;
-            app.GridLayout.Padding = [20 15 20 20];
+            app.GridLayout.Padding = [20 20 20 20];
             app.GridLayout.BackgroundColor = [1 1 1];
+
+            % Create Title
+            app.Title = uilabel(app.GridLayout);
+            app.Title.VerticalAlignment = 'top';
+            app.Title.FontSize = 15;
+            app.Title.FontColor = [0.1294 0.2 0.2392];
+            app.Title.Layout.Row = 1;
+            app.Title.Layout.Column = [1 8];
+            app.Title.Interpreter = 'html';
+            app.Title.Text = {'<b>Registro manual de medições</b>'; '<font style="font-size: 11px;">Registre, importe e exporte medidas pontuais feitas no entorno da estação para compor a análise do PM-RNI</font>'};
 
             % Create PreviousSelection
             app.PreviousSelection = uiimage(app.GridLayout);
             app.PreviousSelection.ImageClickedFcn = createCallbackFcn(app, @onStationSelectionChanged, true);
             app.PreviousSelection.Layout.Row = 1;
-            app.PreviousSelection.Layout.Column = 7;
+            app.PreviousSelection.Layout.Column = 9;
             app.PreviousSelection.ImageSource = 'chevron-left.svg';
-
-            % Create SummaryLabel
-            app.SummaryLabel = uilabel(app.GridLayout);
-            app.SummaryLabel.VerticalAlignment = 'bottom';
-            app.SummaryLabel.FontSize = 10;
-            app.SummaryLabel.FontColor = [0 0 0];
-            app.SummaryLabel.Layout.Row = 4;
-            app.SummaryLabel.Layout.Column = [1 3];
-            app.SummaryLabel.Text = 'SENSOR';
-
-            % Create EditableFieldsLabel
-            app.EditableFieldsLabel = uilabel(app.GridLayout);
-            app.EditableFieldsLabel.VerticalAlignment = 'bottom';
-            app.EditableFieldsLabel.FontSize = 10;
-            app.EditableFieldsLabel.FontColor = [0 0 0];
-            app.EditableFieldsLabel.Layout.Row = 6;
-            app.EditableFieldsLabel.Layout.Column = [1 3];
-            app.EditableFieldsLabel.Text = 'MEDIDAS';
-
-            % Create TreeMedidas
-            app.TreeMedidas = uitree(app.GridLayout);
-            app.TreeMedidas.SelectionChangedFcn = createCallbackFcn(app, @onTreeMenuSelected, true);
-            app.TreeMedidas.Layout.Row = 9;
-            app.TreeMedidas.Layout.Column = [1 4];
-
-            % Create Panel
-            app.Panel = uipanel(app.GridLayout);
-            app.Panel.BackgroundColor = [1 1 1];
-            app.Panel.Layout.Row = [3 9];
-            app.Panel.Layout.Column = [6 8];
-
-            % Create Panel_2
-            app.Panel_2 = uipanel(app.GridLayout);
-            app.Panel_2.Layout.Row = 7;
-            app.Panel_2.Layout.Column = [1 4];
-
-            % Create GridLayout6
-            app.GridLayout6 = uigridlayout(app.Panel_2);
-            app.GridLayout6.RowHeight = {22, 22, 22, 22, 22, 22};
-            app.GridLayout6.RowSpacing = 5;
-            app.GridLayout6.BackgroundColor = [1 1 1];
-
-            % Create DatadamedioDatePickerLabel
-            app.DatadamedioDatePickerLabel = uilabel(app.GridLayout6);
-            app.DatadamedioDatePickerLabel.VerticalAlignment = 'bottom';
-            app.DatadamedioDatePickerLabel.FontSize = 11;
-            app.DatadamedioDatePickerLabel.Layout.Row = 1;
-            app.DatadamedioDatePickerLabel.Layout.Column = 1;
-            app.DatadamedioDatePickerLabel.Text = 'Data da medição:';
-
-            % Create HoraEditFieldLabel_2
-            app.HoraEditFieldLabel_2 = uilabel(app.GridLayout6);
-            app.HoraEditFieldLabel_2.VerticalAlignment = 'bottom';
-            app.HoraEditFieldLabel_2.FontSize = 11;
-            app.HoraEditFieldLabel_2.Layout.Row = 1;
-            app.HoraEditFieldLabel_2.Layout.Column = 2;
-            app.HoraEditFieldLabel_2.Text = 'Hora';
-
-            % Create Datadamedicao
-            app.Datadamedicao = uidatepicker(app.GridLayout6);
-            app.Datadamedicao.Layout.Row = 2;
-            app.Datadamedicao.Layout.Column = 1;
-
-            % Create Hora
-            app.Hora = uieditfield(app.GridLayout6, 'text');
-            app.Hora.ValueChangingFcn = createCallbackFcn(app, @onHoraValueChanging, true);
-            app.Hora.ValueChangedFcn = createCallbackFcn(app, @onHoraValueChanging, true);
-            app.Hora.HorizontalAlignment = 'right';
-            app.Hora.FontSize = 11;
-            app.Hora.Placeholder = 'HH:MM';
-            app.Hora.Layout.Row = 2;
-            app.Hora.Layout.Column = 2;
-
-            % Create LatitudeLabel_2
-            app.LatitudeLabel_2 = uilabel(app.GridLayout6);
-            app.LatitudeLabel_2.VerticalAlignment = 'bottom';
-            app.LatitudeLabel_2.FontSize = 11;
-            app.LatitudeLabel_2.Layout.Row = 3;
-            app.LatitudeLabel_2.Layout.Column = 1;
-            app.LatitudeLabel_2.Text = 'Latitude:';
-
-            % Create LongitudeLabel_2
-            app.LongitudeLabel_2 = uilabel(app.GridLayout6);
-            app.LongitudeLabel_2.VerticalAlignment = 'bottom';
-            app.LongitudeLabel_2.FontSize = 11;
-            app.LongitudeLabel_2.Layout.Row = 3;
-            app.LongitudeLabel_2.Layout.Column = 2;
-            app.LongitudeLabel_2.Text = 'Longitude:';
-
-            % Create Latitude
-            app.Latitude = uieditfield(app.GridLayout6, 'numeric');
-            app.Latitude.Limits = [-90 90];
-            app.Latitude.ValueDisplayFormat = '%.6f';
-            app.Latitude.ValueChangedFcn = createCallbackFcn(app, @onRequiredFieldEdited, true);
-            app.Latitude.FontSize = 11;
-            app.Latitude.Layout.Row = 4;
-            app.Latitude.Layout.Column = 1;
-
-            % Create Longitude
-            app.Longitude = uieditfield(app.GridLayout6, 'numeric');
-            app.Longitude.Limits = [-180 180];
-            app.Longitude.ValueDisplayFormat = '%.6f';
-            app.Longitude.FontSize = 11;
-            app.Longitude.FontColor = [0 0 0];
-            app.Longitude.Layout.Row = 4;
-            app.Longitude.Layout.Column = 2;
-
-            % Create LongitudeLabel_4
-            app.LongitudeLabel_4 = uilabel(app.GridLayout6);
-            app.LongitudeLabel_4.VerticalAlignment = 'bottom';
-            app.LongitudeLabel_4.FontSize = 11;
-            app.LongitudeLabel_4.Layout.Row = 5;
-            app.LongitudeLabel_4.Layout.Column = 1;
-            app.LongitudeLabel_4.Text = 'Medição (V/m)';
-
-            % Create LongitudeLabel_3
-            app.LongitudeLabel_3 = uilabel(app.GridLayout6);
-            app.LongitudeLabel_3.VerticalAlignment = 'bottom';
-            app.LongitudeLabel_3.FontSize = 11;
-            app.LongitudeLabel_3.Layout.Row = 5;
-            app.LongitudeLabel_3.Layout.Column = 2;
-            app.LongitudeLabel_3.Text = 'Altura';
-
-            % Create Medida
-            app.Medida = uieditfield(app.GridLayout6, 'numeric');
-            app.Medida.Limits = [-180 180];
-            app.Medida.ValueDisplayFormat = '%.1f';
-            app.Medida.FontSize = 11;
-            app.Medida.Layout.Row = 6;
-            app.Medida.Layout.Column = 1;
-
-            % Create Altitude
-            app.Altitude = uieditfield(app.GridLayout6, 'numeric');
-            app.Altitude.Limits = [-180 180];
-            app.Altitude.ValueDisplayFormat = '%.1f';
-            app.Altitude.FontSize = 11;
-            app.Altitude.Layout.Row = 6;
-            app.Altitude.Layout.Column = 2;
-
-            % Create Panel_3
-            app.Panel_3 = uipanel(app.GridLayout);
-            app.Panel_3.Layout.Row = 5;
-            app.Panel_3.Layout.Column = [1 4];
-
-            % Create EditableFieldsGrid_2
-            app.EditableFieldsGrid_2 = uigridlayout(app.Panel_3);
-            app.EditableFieldsGrid_2.ColumnWidth = {'0.5x', '1x'};
-            app.EditableFieldsGrid_2.RowHeight = {22, 22, 22, 22};
-            app.EditableFieldsGrid_2.RowSpacing = 5;
-            app.EditableFieldsGrid_2.Padding = [10 10 10 5];
-            app.EditableFieldsGrid_2.BackgroundColor = [1 1 1];
-
-            % Create MarcaModeloDropDownLabel
-            app.MarcaModeloDropDownLabel = uilabel(app.EditableFieldsGrid_2);
-            app.MarcaModeloDropDownLabel.VerticalAlignment = 'bottom';
-            app.MarcaModeloDropDownLabel.FontSize = 11;
-            app.MarcaModeloDropDownLabel.Layout.Row = 1;
-            app.MarcaModeloDropDownLabel.Layout.Column = 2;
-            app.MarcaModeloDropDownLabel.Text = 'Marca/Modelo:';
-
-            % Create MarcaModeloDropDown
-            app.MarcaModeloDropDown = uidropdown(app.EditableFieldsGrid_2);
-            app.MarcaModeloDropDown.Items = {};
-            app.MarcaModeloDropDown.ValueChangedFcn = createCallbackFcn(app, @onEquipamentChanged, true);
-            app.MarcaModeloDropDown.FontSize = 11;
-            app.MarcaModeloDropDown.BackgroundColor = [1 1 1];
-            app.MarcaModeloDropDown.Layout.Row = 2;
-            app.MarcaModeloDropDown.Layout.Column = 2;
-            app.MarcaModeloDropDown.Value = {};
-
-            % Create PatrimnioSIADSNdeSrieDropDownLabel
-            app.PatrimnioSIADSNdeSrieDropDownLabel = uilabel(app.EditableFieldsGrid_2);
-            app.PatrimnioSIADSNdeSrieDropDownLabel.VerticalAlignment = 'bottom';
-            app.PatrimnioSIADSNdeSrieDropDownLabel.FontSize = 11;
-            app.PatrimnioSIADSNdeSrieDropDownLabel.Layout.Row = 3;
-            app.PatrimnioSIADSNdeSrieDropDownLabel.Layout.Column = [1 2];
-            app.PatrimnioSIADSNdeSrieDropDownLabel.Text = 'Identificação:';
-
-            % Create PatrimnioSIADSNdeSrieDropDown
-            app.PatrimnioSIADSNdeSrieDropDown = uidropdown(app.EditableFieldsGrid_2);
-            app.PatrimnioSIADSNdeSrieDropDown.Items = {};
-            app.PatrimnioSIADSNdeSrieDropDown.ValueChangedFcn = createCallbackFcn(app, @onEquipamentChanged, true);
-            app.PatrimnioSIADSNdeSrieDropDown.FontSize = 11;
-            app.PatrimnioSIADSNdeSrieDropDown.BackgroundColor = [1 1 1];
-            app.PatrimnioSIADSNdeSrieDropDown.Layout.Row = 4;
-            app.PatrimnioSIADSNdeSrieDropDown.Layout.Column = [1 2];
-            app.PatrimnioSIADSNdeSrieDropDown.Value = {};
-
-            % Create UGatualDropDownLabel
-            app.UGatualDropDownLabel = uilabel(app.EditableFieldsGrid_2);
-            app.UGatualDropDownLabel.VerticalAlignment = 'bottom';
-            app.UGatualDropDownLabel.FontSize = 11;
-            app.UGatualDropDownLabel.Layout.Row = 1;
-            app.UGatualDropDownLabel.Layout.Column = 1;
-            app.UGatualDropDownLabel.Text = 'Unidade:';
-
-            % Create UGatualDropDown
-            app.UGatualDropDown = uidropdown(app.EditableFieldsGrid_2);
-            app.UGatualDropDown.Items = {};
-            app.UGatualDropDown.ValueChangedFcn = createCallbackFcn(app, @onEquipamentChanged, true);
-            app.UGatualDropDown.FontSize = 11;
-            app.UGatualDropDown.BackgroundColor = [1 1 1];
-            app.UGatualDropDown.Layout.Row = 2;
-            app.UGatualDropDown.Layout.Column = 1;
-            app.UGatualDropDown.Value = {};
-
-            % Create Panel_4
-            app.Panel_4 = uipanel(app.GridLayout);
-            app.Panel_4.Layout.Row = 3;
-            app.Panel_4.Layout.Column = [1 4];
-
-            % Create LocationPanelGrid_3
-            app.LocationPanelGrid_3 = uigridlayout(app.Panel_4);
-            app.LocationPanelGrid_3.RowHeight = {17, 22};
-            app.LocationPanelGrid_3.RowSpacing = 5;
-            app.LocationPanelGrid_3.Padding = [10 10 10 5];
-            app.LocationPanelGrid_3.BackgroundColor = [1 1 1];
-
-            % Create LatitudeLabel_4
-            app.LatitudeLabel_4 = uilabel(app.LocationPanelGrid_3);
-            app.LatitudeLabel_4.VerticalAlignment = 'bottom';
-            app.LatitudeLabel_4.FontSize = 11;
-            app.LatitudeLabel_4.Layout.Row = 1;
-            app.LatitudeLabel_4.Layout.Column = 1;
-            app.LatitudeLabel_4.Text = 'Latitude:';
-
-            % Create Latitude_3
-            app.Latitude_3 = uieditfield(app.LocationPanelGrid_3, 'numeric');
-            app.Latitude_3.Limits = [-90 90];
-            app.Latitude_3.ValueDisplayFormat = '%.6f';
-            app.Latitude_3.ValueChangedFcn = createCallbackFcn(app, @onStationCoordinatesChanged, true);
-            app.Latitude_3.Editable = 'off';
-            app.Latitude_3.FontSize = 11;
-            app.Latitude_3.Layout.Row = 2;
-            app.Latitude_3.Layout.Column = 1;
-
-            % Create LongitudeLabel_6
-            app.LongitudeLabel_6 = uilabel(app.LocationPanelGrid_3);
-            app.LongitudeLabel_6.VerticalAlignment = 'bottom';
-            app.LongitudeLabel_6.FontSize = 11;
-            app.LongitudeLabel_6.Layout.Row = 1;
-            app.LongitudeLabel_6.Layout.Column = 2;
-            app.LongitudeLabel_6.Text = 'Longitude:';
-
-            % Create Longitude_3
-            app.Longitude_3 = uieditfield(app.LocationPanelGrid_3, 'numeric');
-            app.Longitude_3.Limits = [-180 180];
-            app.Longitude_3.ValueDisplayFormat = '%.6f';
-            app.Longitude_3.Editable = 'off';
-            app.Longitude_3.FontSize = 11;
-            app.Longitude_3.Layout.Row = 2;
-            app.Longitude_3.Layout.Column = 2;
 
             % Create NextSelection
             app.NextSelection = uiimage(app.GridLayout);
             app.NextSelection.ImageClickedFcn = createCallbackFcn(app, @onStationSelectionChanged, true);
             app.NextSelection.Layout.Row = 1;
-            app.NextSelection.Layout.Column = 8;
+            app.NextSelection.Layout.Column = 10;
             app.NextSelection.ImageSource = 'chevron-right.svg';
 
-            % Create Title_2
-            app.Title_2 = uilabel(app.GridLayout);
-            app.Title_2.VerticalAlignment = 'top';
-            app.Title_2.FontSize = 15;
-            app.Title_2.FontColor = [0.1294 0.2 0.2392];
-            app.Title_2.Layout.Row = 1;
-            app.Title_2.Layout.Column = [1 6];
-            app.Title_2.Interpreter = 'html';
-            app.Title_2.Text = {'<b>Registro manual de medições</b>'; '<font style="font-size: 11px;">Registre, importe e exporte medidas pontuais feitas no entorno da estação para compor a análise do PM-RNI</font>'};
+            % Create StationLocationLabelGrid
+            app.StationLocationLabelGrid = uigridlayout(app.GridLayout);
+            app.StationLocationLabelGrid.ColumnWidth = {'1x', 18, 18, 0, 0};
+            app.StationLocationLabelGrid.RowHeight = {22, '1x'};
+            app.StationLocationLabelGrid.ColumnSpacing = 5;
+            app.StationLocationLabelGrid.Padding = [0 0 0 0];
+            app.StationLocationLabelGrid.Layout.Row = 2;
+            app.StationLocationLabelGrid.Layout.Column = [1 2];
+            app.StationLocationLabelGrid.BackgroundColor = [1 1 1];
 
-            % Create Add
-            app.Add = uiimage(app.GridLayout);
-            app.Add.ScaleMethod = 'none';
-            app.Add.ImageClickedFcn = createCallbackFcn(app, @onAddImageClicked, true);
-            app.Add.Layout.Row = 8;
-            app.Add.Layout.Column = 4;
-            app.Add.ImageSource = 'Add_16.png';
+            % Create StationLocationLabel
+            app.StationLocationLabel = uilabel(app.StationLocationLabelGrid);
+            app.StationLocationLabel.VerticalAlignment = 'bottom';
+            app.StationLocationLabel.FontSize = 11;
+            app.StationLocationLabel.FontColor = [0.1294 0.2 0.2392];
+            app.StationLocationLabel.Layout.Row = 1;
+            app.StationLocationLabel.Layout.Column = 1;
+            app.StationLocationLabel.Text = 'Local de instalação:';
 
-            % Create importar
-            app.importar = uiimage(app.GridLayout);
-            app.importar.ScaleMethod = 'none';
-            app.importar.ImageClickedFcn = createCallbackFcn(app, @onImportExportImageClicked, true);
-            app.importar.Layout.Row = 11;
-            app.importar.Layout.Column = 1;
-            app.importar.ImageSource = 'Import_16.png';
+            % Create ToggleEditMode
+            app.ToggleEditMode = uiimage(app.StationLocationLabelGrid);
+            app.ToggleEditMode.ImageClickedFcn = createCallbackFcn(app, @onLocationEditionModeChanged, true);
+            app.ToggleEditMode.Layout.Row = 1;
+            app.ToggleEditMode.Layout.Column = 3;
+            app.ToggleEditMode.HorizontalAlignment = 'left';
+            app.ToggleEditMode.ImageSource = 'Edit_32.png';
 
-            % Create exportar
-            app.exportar = uiimage(app.GridLayout);
-            app.exportar.ScaleMethod = 'none';
-            app.exportar.ImageClickedFcn = createCallbackFcn(app, @onImportExportImageClicked, true);
-            app.exportar.Layout.Row = 11;
-            app.exportar.Layout.Column = 2;
-            app.exportar.ImageSource = 'Export_16.png';
+            % Create Refresh
+            app.Refresh = uiimage(app.StationLocationLabelGrid);
+            app.Refresh.ScaleMethod = 'none';
+            app.Refresh.ImageClickedFcn = createCallbackFcn(app, @onLocationEditionModeChanged, true);
+            app.Refresh.Visible = 'off';
+            app.Refresh.Layout.Row = 1;
+            app.Refresh.Layout.Column = 2;
+            app.Refresh.VerticalAlignment = 'bottom';
+            app.Refresh.ImageSource = 'Refresh_18.png';
 
-            % Create GridLayout7
-            app.GridLayout7 = uigridlayout(app.GridLayout);
-            app.GridLayout7.ColumnWidth = {'1x', 18, 18, 0, 0};
-            app.GridLayout7.RowHeight = {22, '1x'};
-            app.GridLayout7.ColumnSpacing = 5;
-            app.GridLayout7.Padding = [0 0 0 0];
-            app.GridLayout7.Layout.Row = 2;
-            app.GridLayout7.Layout.Column = [1 4];
-            app.GridLayout7.BackgroundColor = [1 1 1];
+            % Create ConfirmEdition
+            app.ConfirmEdition = uiimage(app.StationLocationLabelGrid);
+            app.ConfirmEdition.ImageClickedFcn = createCallbackFcn(app, @onLocationEditionModeChanged, true);
+            app.ConfirmEdition.Enable = 'off';
+            app.ConfirmEdition.Layout.Row = 1;
+            app.ConfirmEdition.Layout.Column = 4;
+            app.ConfirmEdition.VerticalAlignment = 'bottom';
+            app.ConfirmEdition.ImageSource = 'Ok_32Green.png';
 
-            % Create Title_3
-            app.Title_3 = uilabel(app.GridLayout7);
-            app.Title_3.VerticalAlignment = 'bottom';
-            app.Title_3.FontSize = 10;
-            app.Title_3.FontColor = [0 0 0];
-            app.Title_3.Layout.Row = 1;
-            app.Title_3.Layout.Column = 1;
-            app.Title_3.Text = 'ESTAÇÃO';
+            % Create CancelEdition
+            app.CancelEdition = uiimage(app.StationLocationLabelGrid);
+            app.CancelEdition.ImageClickedFcn = createCallbackFcn(app, @onLocationEditionModeChanged, true);
+            app.CancelEdition.Enable = 'off';
+            app.CancelEdition.Layout.Row = 1;
+            app.CancelEdition.Layout.Column = 5;
+            app.CancelEdition.VerticalAlignment = 'bottom';
+            app.CancelEdition.ImageSource = 'Delete_32Red.png';
 
-            % Create ImageEdit
-            app.ImageEdit = uiimage(app.GridLayout7);
-            app.ImageEdit.ImageClickedFcn = createCallbackFcn(app, @onLocationEditionModeChanged, true);
-            app.ImageEdit.Layout.Row = 1;
-            app.ImageEdit.Layout.Column = 3;
-            app.ImageEdit.HorizontalAlignment = 'left';
-            app.ImageEdit.ImageSource = 'Edit_32.png';
+            % Create StationLocationPanel
+            app.StationLocationPanel = uipanel(app.GridLayout);
+            app.StationLocationPanel.Layout.Row = 3;
+            app.StationLocationPanel.Layout.Column = [1 2];
 
-            % Create LocationRefresh
-            app.LocationRefresh = uiimage(app.GridLayout7);
-            app.LocationRefresh.ScaleMethod = 'none';
-            app.LocationRefresh.ImageClickedFcn = createCallbackFcn(app, @onLocationEditionModeChanged, true);
-            app.LocationRefresh.Visible = 'off';
-            app.LocationRefresh.Layout.Row = 1;
-            app.LocationRefresh.Layout.Column = 2;
-            app.LocationRefresh.VerticalAlignment = 'bottom';
-            app.LocationRefresh.ImageSource = 'Refresh_18.png';
+            % Create StationLocationGrid
+            app.StationLocationGrid = uigridlayout(app.StationLocationPanel);
+            app.StationLocationGrid.ColumnWidth = {90, 90};
+            app.StationLocationGrid.RowHeight = {22, 22};
+            app.StationLocationGrid.RowSpacing = 5;
+            app.StationLocationGrid.Padding = [10 10 10 5];
+            app.StationLocationGrid.BackgroundColor = [1 1 1];
 
-            % Create EstEditionConfirm
-            app.EstEditionConfirm = uiimage(app.GridLayout7);
-            app.EstEditionConfirm.ImageClickedFcn = createCallbackFcn(app, @onLocationEditionModeChanged, true);
-            app.EstEditionConfirm.Enable = 'off';
-            app.EstEditionConfirm.Layout.Row = 1;
-            app.EstEditionConfirm.Layout.Column = 4;
-            app.EstEditionConfirm.VerticalAlignment = 'bottom';
-            app.EstEditionConfirm.ImageSource = 'Ok_32Green.png';
+            % Create StationLatitudeLabel
+            app.StationLatitudeLabel = uilabel(app.StationLocationGrid);
+            app.StationLatitudeLabel.VerticalAlignment = 'bottom';
+            app.StationLatitudeLabel.FontSize = 11;
+            app.StationLatitudeLabel.Layout.Row = 1;
+            app.StationLatitudeLabel.Layout.Column = 1;
+            app.StationLatitudeLabel.Text = 'Latitude:';
 
-            % Create EstEditionCancel
-            app.EstEditionCancel = uiimage(app.GridLayout7);
-            app.EstEditionCancel.ImageClickedFcn = createCallbackFcn(app, @onLocationEditionModeChanged, true);
-            app.EstEditionCancel.Enable = 'off';
-            app.EstEditionCancel.Layout.Row = 1;
-            app.EstEditionCancel.Layout.Column = 5;
-            app.EstEditionCancel.VerticalAlignment = 'bottom';
-            app.EstEditionCancel.ImageSource = 'Delete_32Red.png';
+            % Create StationLatitude
+            app.StationLatitude = uieditfield(app.StationLocationGrid, 'numeric');
+            app.StationLatitude.Limits = [-90 90];
+            app.StationLatitude.ValueDisplayFormat = '%.6f';
+            app.StationLatitude.ValueChangedFcn = createCallbackFcn(app, @onStationCoordinatesChanged, true);
+            app.StationLatitude.Editable = 'off';
+            app.StationLatitude.FontSize = 11;
+            app.StationLatitude.Layout.Row = 2;
+            app.StationLatitude.Layout.Column = 1;
 
-            % Create GridLayout8
-            app.GridLayout8 = uigridlayout(app.GridLayout);
-            app.GridLayout8.ColumnWidth = {15, '1x'};
-            app.GridLayout8.RowHeight = {22};
-            app.GridLayout8.ColumnSpacing = 0;
-            app.GridLayout8.Padding = [0 10 10 0];
-            app.GridLayout8.Layout.Row = [10 11];
-            app.GridLayout8.Layout.Column = 6;
+            % Create StationLongitudeLabel
+            app.StationLongitudeLabel = uilabel(app.StationLocationGrid);
+            app.StationLongitudeLabel.VerticalAlignment = 'bottom';
+            app.StationLongitudeLabel.FontSize = 11;
+            app.StationLongitudeLabel.Layout.Row = 1;
+            app.StationLongitudeLabel.Layout.Column = 2;
+            app.StationLongitudeLabel.Text = 'Longitude:';
 
-            % Create StationNumber
-            app.StationNumber = uilabel(app.GridLayout8);
-            app.StationNumber.FontSize = 11;
-            app.StationNumber.FontWeight = 'bold';
-            app.StationNumber.FontColor = [0 0 0];
-            app.StationNumber.Layout.Row = 1;
-            app.StationNumber.Layout.Column = 2;
-            app.StationNumber.Text = '';
+            % Create StationLongitude
+            app.StationLongitude = uieditfield(app.StationLocationGrid, 'numeric');
+            app.StationLongitude.Limits = [-180 180];
+            app.StationLongitude.ValueDisplayFormat = '%.6f';
+            app.StationLongitude.Editable = 'off';
+            app.StationLongitude.FontSize = 11;
+            app.StationLongitude.Layout.Row = 2;
+            app.StationLongitude.Layout.Column = 2;
 
-            % Create StationPin
-            app.StationPin = uiimage(app.GridLayout8);
-            app.StationPin.ScaleMethod = 'none';
-            app.StationPin.Layout.Row = 1;
-            app.StationPin.Layout.Column = 1;
-            app.StationPin.HorizontalAlignment = 'left';
-            app.StationPin.ImageSource = 'location-station.svg';
+            % Create SensorLabel
+            app.SensorLabel = uilabel(app.GridLayout);
+            app.SensorLabel.VerticalAlignment = 'bottom';
+            app.SensorLabel.FontSize = 11;
+            app.SensorLabel.FontColor = [0.1294 0.2 0.2392];
+            app.SensorLabel.Layout.Row = 4;
+            app.SensorLabel.Layout.Column = [1 2];
+            app.SensorLabel.Text = 'Sensor:';
+
+            % Create SensorPanel
+            app.SensorPanel = uipanel(app.GridLayout);
+            app.SensorPanel.Layout.Row = 5;
+            app.SensorPanel.Layout.Column = [1 2];
+
+            % Create SensorGrid
+            app.SensorGrid = uigridlayout(app.SensorPanel);
+            app.SensorGrid.ColumnWidth = {70, '100x'};
+            app.SensorGrid.RowHeight = {22, 22, 22, 22};
+            app.SensorGrid.RowSpacing = 5;
+            app.SensorGrid.Padding = [10 10 10 5];
+            app.SensorGrid.BackgroundColor = [1 1 1];
+
+            % Create SensorUnitLabel
+            app.SensorUnitLabel = uilabel(app.SensorGrid);
+            app.SensorUnitLabel.VerticalAlignment = 'bottom';
+            app.SensorUnitLabel.FontSize = 11;
+            app.SensorUnitLabel.Layout.Row = 1;
+            app.SensorUnitLabel.Layout.Column = 1;
+            app.SensorUnitLabel.Text = 'Unidade:';
+
+            % Create SensorUnit
+            app.SensorUnit = uidropdown(app.SensorGrid);
+            app.SensorUnit.Items = {};
+            app.SensorUnit.ValueChangedFcn = createCallbackFcn(app, @onEquipamentChanged, true);
+            app.SensorUnit.FontSize = 11;
+            app.SensorUnit.BackgroundColor = [1 1 1];
+            app.SensorUnit.Layout.Row = 2;
+            app.SensorUnit.Layout.Column = 1;
+            app.SensorUnit.Value = {};
+
+            % Create SensorModelLabel
+            app.SensorModelLabel = uilabel(app.SensorGrid);
+            app.SensorModelLabel.VerticalAlignment = 'bottom';
+            app.SensorModelLabel.FontSize = 11;
+            app.SensorModelLabel.Layout.Row = 1;
+            app.SensorModelLabel.Layout.Column = 2;
+            app.SensorModelLabel.Text = 'Marca/Modelo:';
+
+            % Create SensorModel
+            app.SensorModel = uidropdown(app.SensorGrid);
+            app.SensorModel.Items = {};
+            app.SensorModel.ValueChangedFcn = createCallbackFcn(app, @onEquipamentChanged, true);
+            app.SensorModel.FontSize = 11;
+            app.SensorModel.BackgroundColor = [1 1 1];
+            app.SensorModel.Layout.Row = 2;
+            app.SensorModel.Layout.Column = 2;
+            app.SensorModel.Value = {};
+
+            % Create SensorIdLabel
+            app.SensorIdLabel = uilabel(app.SensorGrid);
+            app.SensorIdLabel.VerticalAlignment = 'bottom';
+            app.SensorIdLabel.FontSize = 11;
+            app.SensorIdLabel.Layout.Row = 3;
+            app.SensorIdLabel.Layout.Column = [1 2];
+            app.SensorIdLabel.Text = 'Identificação:';
+
+            % Create SensorId
+            app.SensorId = uidropdown(app.SensorGrid);
+            app.SensorId.Items = {};
+            app.SensorId.ValueChangedFcn = createCallbackFcn(app, @onEquipamentChanged, true);
+            app.SensorId.FontSize = 11;
+            app.SensorId.BackgroundColor = [1 1 1];
+            app.SensorId.Layout.Row = 4;
+            app.SensorId.Layout.Column = [1 2];
+            app.SensorId.Value = {};
+
+            % Create MeasLabel
+            app.MeasLabel = uilabel(app.GridLayout);
+            app.MeasLabel.VerticalAlignment = 'bottom';
+            app.MeasLabel.FontSize = 11;
+            app.MeasLabel.FontColor = [0.1294 0.2 0.2392];
+            app.MeasLabel.Layout.Row = 6;
+            app.MeasLabel.Layout.Column = [1 2];
+            app.MeasLabel.Text = 'Medição:';
+
+            % Create MeasPanel
+            app.MeasPanel = uipanel(app.GridLayout);
+            app.MeasPanel.Layout.Row = 7;
+            app.MeasPanel.Layout.Column = [1 2];
+
+            % Create MeasGrid
+            app.MeasGrid = uigridlayout(app.MeasPanel);
+            app.MeasGrid.ColumnWidth = {92, 90};
+            app.MeasGrid.RowHeight = {20, 22, 22, 22, 22, 22};
+            app.MeasGrid.RowSpacing = 5;
+            app.MeasGrid.Padding = [9 10 9 5];
+            app.MeasGrid.BackgroundColor = [1 1 1];
+
+            % Create MeasDateLabel
+            app.MeasDateLabel = uilabel(app.MeasGrid);
+            app.MeasDateLabel.VerticalAlignment = 'bottom';
+            app.MeasDateLabel.FontSize = 11;
+            app.MeasDateLabel.Layout.Row = 1;
+            app.MeasDateLabel.Layout.Column = 1;
+            app.MeasDateLabel.Text = 'Data:';
+
+            % Create MeasDate
+            app.MeasDate = uidatepicker(app.MeasGrid);
+            app.MeasDate.DisplayFormat = 'dd/MM/yyyy';
+            app.MeasDate.FontSize = 11;
+            app.MeasDate.Placeholder = 'dd/mm/yyyy';
+            app.MeasDate.Layout.Row = 2;
+            app.MeasDate.Layout.Column = 1;
+
+            % Create MeasTimeLabel
+            app.MeasTimeLabel = uilabel(app.MeasGrid);
+            app.MeasTimeLabel.VerticalAlignment = 'bottom';
+            app.MeasTimeLabel.FontSize = 11;
+            app.MeasTimeLabel.Layout.Row = 1;
+            app.MeasTimeLabel.Layout.Column = 2;
+            app.MeasTimeLabel.Text = 'Hora:';
+
+            % Create MeasTime
+            app.MeasTime = uieditfield(app.MeasGrid, 'text');
+            app.MeasTime.CharacterLimits = [0 5];
+            app.MeasTime.ValueChangedFcn = createCallbackFcn(app, @onHoraValueChanging, true);
+            app.MeasTime.ValueChangingFcn = createCallbackFcn(app, @onHoraValueChanging, true);
+            app.MeasTime.HorizontalAlignment = 'right';
+            app.MeasTime.FontSize = 11;
+            app.MeasTime.Placeholder = 'HH:MM';
+            app.MeasTime.Layout.Row = 2;
+            app.MeasTime.Layout.Column = 2;
+
+            % Create MeasLatitudeLabel
+            app.MeasLatitudeLabel = uilabel(app.MeasGrid);
+            app.MeasLatitudeLabel.VerticalAlignment = 'bottom';
+            app.MeasLatitudeLabel.FontSize = 11;
+            app.MeasLatitudeLabel.Layout.Row = 3;
+            app.MeasLatitudeLabel.Layout.Column = 1;
+            app.MeasLatitudeLabel.Text = 'Latitude:';
+
+            % Create MeasLatitude
+            app.MeasLatitude = uieditfield(app.MeasGrid, 'numeric');
+            app.MeasLatitude.Limits = [-90 90];
+            app.MeasLatitude.ValueDisplayFormat = '%.6f';
+            app.MeasLatitude.AllowEmpty = 'on';
+            app.MeasLatitude.FontSize = 11;
+            app.MeasLatitude.Layout.Row = 4;
+            app.MeasLatitude.Layout.Column = 1;
+            app.MeasLatitude.Value = [];
+
+            % Create MeasLongitudeLabel
+            app.MeasLongitudeLabel = uilabel(app.MeasGrid);
+            app.MeasLongitudeLabel.VerticalAlignment = 'bottom';
+            app.MeasLongitudeLabel.FontSize = 11;
+            app.MeasLongitudeLabel.Layout.Row = 3;
+            app.MeasLongitudeLabel.Layout.Column = 2;
+            app.MeasLongitudeLabel.Text = 'Longitude:';
+
+            % Create MeasLongitude
+            app.MeasLongitude = uieditfield(app.MeasGrid, 'numeric');
+            app.MeasLongitude.Limits = [-180 180];
+            app.MeasLongitude.ValueDisplayFormat = '%.6f';
+            app.MeasLongitude.AllowEmpty = 'on';
+            app.MeasLongitude.FontSize = 11;
+            app.MeasLongitude.Layout.Row = 4;
+            app.MeasLongitude.Layout.Column = 2;
+            app.MeasLongitude.Value = [];
+
+            % Create MeasLevelLabel
+            app.MeasLevelLabel = uilabel(app.MeasGrid);
+            app.MeasLevelLabel.VerticalAlignment = 'bottom';
+            app.MeasLevelLabel.FontSize = 11;
+            app.MeasLevelLabel.Layout.Row = 5;
+            app.MeasLevelLabel.Layout.Column = 1;
+            app.MeasLevelLabel.Text = 'Nível (V/m):';
+
+            % Create MeasLevel
+            app.MeasLevel = uieditfield(app.MeasGrid, 'numeric');
+            app.MeasLevel.Limits = [0 Inf];
+            app.MeasLevel.ValueDisplayFormat = '%.1f';
+            app.MeasLevel.AllowEmpty = 'on';
+            app.MeasLevel.FontSize = 11;
+            app.MeasLevel.Layout.Row = 6;
+            app.MeasLevel.Layout.Column = 1;
+            app.MeasLevel.Value = [];
+
+            % Create MeasHeightLabel
+            app.MeasHeightLabel = uilabel(app.MeasGrid);
+            app.MeasHeightLabel.VerticalAlignment = 'bottom';
+            app.MeasHeightLabel.FontSize = 11;
+            app.MeasHeightLabel.Layout.Row = 5;
+            app.MeasHeightLabel.Layout.Column = 2;
+            app.MeasHeightLabel.Text = 'Altura (m):';
+
+            % Create MeasHeight
+            app.MeasHeight = uieditfield(app.MeasGrid, 'numeric');
+            app.MeasHeight.Limits = [0 Inf];
+            app.MeasHeight.ValueDisplayFormat = '%.1f';
+            app.MeasHeight.AllowEmpty = 'on';
+            app.MeasHeight.FontSize = 11;
+            app.MeasHeight.Layout.Row = 6;
+            app.MeasHeight.Layout.Column = 2;
+            app.MeasHeight.Value = [];
+
+            % Create AddMeasButtonLabel
+            app.AddMeasButtonLabel = uilabel(app.GridLayout);
+            app.AddMeasButtonLabel.FontSize = 11;
+            app.AddMeasButtonLabel.FontWeight = 'bold';
+            app.AddMeasButtonLabel.FontColor = [0.4 0.5882 0.1529];
+            app.AddMeasButtonLabel.Layout.Row = 8;
+            app.AddMeasButtonLabel.Layout.Column = 2;
+            app.AddMeasButtonLabel.Text = 'Adicionar medição';
+
+            % Create AddMeasButton
+            app.AddMeasButton = uiimage(app.GridLayout);
+            app.AddMeasButton.ScaleMethod = 'none';
+            app.AddMeasButton.ImageClickedFcn = createCallbackFcn(app, @onAddMeasButtonImageClicked, true);
+            app.AddMeasButton.Layout.Row = 8;
+            app.AddMeasButton.Layout.Column = [1 2];
+            app.AddMeasButton.HorizontalAlignment = 'left';
+            app.AddMeasButton.ImageSource = 'Add_16.png';
+
+            % Create AddedMeasLabel
+            app.AddedMeasLabel = uilabel(app.GridLayout);
+            app.AddedMeasLabel.VerticalAlignment = 'bottom';
+            app.AddedMeasLabel.FontSize = 11;
+            app.AddedMeasLabel.FontColor = [0.1294 0.2 0.2392];
+            app.AddedMeasLabel.Layout.Row = 2;
+            app.AddedMeasLabel.Layout.Column = 4;
+            app.AddedMeasLabel.Text = 'Medições registradas:';
+
+            % Create ImportButton
+            app.ImportButton = uiimage(app.GridLayout);
+            app.ImportButton.ScaleMethod = 'none';
+            app.ImportButton.ImageClickedFcn = createCallbackFcn(app, @onImportExportImageClicked, true);
+            app.ImportButton.Layout.Row = 2;
+            app.ImportButton.Layout.Column = 5;
+            app.ImportButton.ImageSource = 'Import_16.png';
+
+            % Create ExportButton
+            app.ExportButton = uiimage(app.GridLayout);
+            app.ExportButton.ScaleMethod = 'none';
+            app.ExportButton.ImageClickedFcn = createCallbackFcn(app, @onImportExportImageClicked, true);
+            app.ExportButton.Layout.Row = 2;
+            app.ExportButton.Layout.Column = 6;
+            app.ExportButton.ImageSource = 'Export_16.png';
+
+            % Create AddedMeas
+            app.AddedMeas = uitree(app.GridLayout);
+            app.AddedMeas.SelectionChangedFcn = createCallbackFcn(app, @onTreeMenuSelected, true);
+            app.AddedMeas.FontSize = 10;
+            app.AddedMeas.FontColor = [0.502 0.502 0.502];
+            app.AddedMeas.Layout.Row = [3 7];
+            app.AddedMeas.Layout.Column = [4 6];
+
+            % Create AxesContainer
+            app.AxesContainer = uipanel(app.GridLayout);
+            app.AxesContainer.AutoResizeChildren = 'off';
+            app.AxesContainer.BorderType = 'none';
+            app.AxesContainer.BackgroundColor = [0 0 0];
+            app.AxesContainer.Layout.Row = [3 7];
+            app.AxesContainer.Layout.Column = [8 10];
+
+            % Create TreeContextMenu
+            app.TreeContextMenu = uicontextmenu(app.UIFigure);
+
+            % Create DeleteNodeMenu
+            app.DeleteNodeMenu = uimenu(app.TreeContextMenu);
+            app.DeleteNodeMenu.MenuSelectedFcn = createCallbackFcn(app, @onTreeMenuSelected, true);
+            app.DeleteNodeMenu.Text = '❌ Excluir';
 
             % Show the figure after all components are created
             app.UIFigure.Visible = 'on';
