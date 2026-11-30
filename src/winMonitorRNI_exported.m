@@ -292,10 +292,12 @@ classdef winMonitorRNI_exported < matlab.apps.AppBase
                             case {'auxApp.dockManualMeasurement', 'auxApp.dockManualMeasurement_exported'}
                                 switch eventName
                                     case 'onManualMeasurementChanged'
-                                        % Registro das medidas manuais no projeto, de onde são 
-                                        % derivadas para a análise (model.Project).
+                                        % Registro das medidas manuais no projeto, que não 
+                                        % compõem a análise das medidas de arquivos. A janela 
+                                        % do PM-RNI é notificada apenas para atualizar a 
+                                        % marcação das estações com medidas manuais.
                                         addManualMeasurement(app.projectData, varargin{1})
-                                        refreshProjectAnalysis(app, 'onFileListAdded')
+                                        ipcMainMatlabCallAuxiliarApp(app, 'MONITORINGPLAN', 'MATLAB', 'onManualMeasurementUpdated')
 
                                     case 'onManualMeasurementRemoved'
                                         stationId = varargin{1};
@@ -303,7 +305,7 @@ classdef winMonitorRNI_exported < matlab.apps.AppBase
                                         serial    = varargin{3};
 
                                         removeManualMeasurement(app.projectData, stationId, siads, serial)
-                                        refreshProjectAnalysis(app, 'onFileListRemoved')
+                                        ipcMainMatlabCallAuxiliarApp(app, 'MONITORINGPLAN', 'MATLAB', 'onManualMeasurementUpdated')
 
                                     case 'onStationCoordinatesEdited'
                                         context    = varargin{1};
@@ -668,9 +670,6 @@ classdef winMonitorRNI_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function refreshProjectAnalysis(app, updateType)
-            % Também é utilizado quando se altera apenas as medidas manuais do 
-            % projeto, as quais não constam em app.measData (e, portanto, na 
-            % árvore de arquivos), mas compõem a análise (model.Project).
             if ismember(updateType, {'onFileListAdded', 'onFileListRemoved'})
                 updateAnalysis(app.projectData, app.measData, app.General, updateType);
             end
@@ -903,8 +902,7 @@ classdef winMonitorRNI_exported < matlab.apps.AppBase
 
             createEFiscalizaObject(app, credentials)
             try
-                allEMFieldObj = getFullEMFieldData(app.projectData, app.measData);
-                reportLibConnection.Controller.Run(app, callingApp, context, allEMFieldObj(indexes))
+                reportLibConnection.Controller.Run(app, callingApp, context, app.measData(indexes))
                 if app == callingApp
                     updateToolbar(app)
                 else
