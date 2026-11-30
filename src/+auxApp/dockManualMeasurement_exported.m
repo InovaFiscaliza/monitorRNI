@@ -58,18 +58,6 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
     properties (Access = private)
         %-----------------------------------------------------------------%
         Role = 'secondaryDockApp'
-        
-        EditingNode                 = []
-        PreviousKeyPressFcn         = []
-        EquipmentTable              = table()
-        UIAxes                      = []
-        StationInfo                 = struct('Service', '', 'Entity', '', 'UD', '', 'Municipality', '', 'UF', '')
-
-        % Nº da estação não é exibido, mas é registrado junto às medidas.
-        StationId                   = NaN
-        StationIdx                  = []
-        StationCoordinates          = struct('Latitude', NaN, 'Longitude', NaN)
-        IsStationEditing            = false
     end
 
 
@@ -79,7 +67,21 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         isDocked = true
         mainApp
         callingApp
+    end
 
+
+    properties (Access = private)
+        %-----------------------------------------------------------------%
+        UIAxes
+        
+        EditingNode = []
+        EquipmentTable = table()
+        StationInfo = struct('Service', '', 'Entity', '', 'UD', '', 'Municipality', '', 'UF', '')
+
+        StationId = NaN
+        StationIdx = []
+        StationCoordinates = struct('Latitude', NaN, 'Longitude', NaN)
+        IsStationEditing = false
     end
     
     methods (Access = private)
@@ -745,6 +747,13 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 'SerialNumber', char(equipRow.("Nº de Série")(1)) ...
             );
 
+            % Medida idêntica a uma já registrada no projeto (mesmo "Hash") é descartada.
+            measurementHash = buildManualTable(app, measurement).Hash{1};
+            if ismember(measurementHash, app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement.Hash)
+                ui.Dialog(app.UIFigure, 'warning', 'A medida informada já foi incluída.');
+                return
+            end
+
             % Caso a medida em edição pertença a outro sensor, o conjunto de
             % origem também precisa ser atualizado no projeto.
             allMeasurements       = projectMeasurements(app);
@@ -868,8 +877,9 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 [measurements.Longitude]',                 ...
                 [measurements.Altitude]',                  ...
                 [measurements.FieldValue]',                ...
-                'VariableNames', model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT').Properties.VariableNames);
+                'VariableNames', setdiff(model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT').Properties.VariableNames, 'Hash', 'stable'));
             manualTable.Timestamp.Format = 'dd/MM/yyyy HH:mm:ss';
+            manualTable = model.ProjectBase.computeHashColumn(manualTable, 'MANUALMEASUREMENT');
         end
 
         %-----------------------------------------------------------------%
@@ -1063,21 +1073,91 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             
         end
 
-        % Image clicked function: ExportButton, ImportButton
-        function onImportExportImageClicked(app, event)
-            
-            switch event.Source
-                case app.ExportButton
-                    saveMeasurements(app)
-
-                case app.ImportButton
-                    openMeasurementFile(app)
+        % Image clicked function: NextSelection, PreviousSelection
+        function onStationNavigatorButtonClicked(app, event)
+           
+            if isempty(app.callingApp.UITable.Selection)
+                return
             end
+
+            idxStations         = app.callingApp.UITable.UserData;
+            idxSelectedRow      = app.callingApp.UITable.Selection;
+            idxMaxRow           = height(app.callingApp.UITable.Data);
+
+            switch event.Source
+                case app.PreviousSelection
+                    idxNewRowSelection = idxSelectedRow - 1;
+                case app.NextSelection
+                    idxNewRowSelection = idxSelectedRow + 1;
+            end
+
+            if idxNewRowSelection < 1
+                idxNewRowSelection = idxMaxRow;
+            elseif idxNewRowSelection > idxMaxRow
+                idxNewRowSelection = 1;
+            end
+
+            ipcMainMatlabCallsHandler(app.mainApp, app, 'onStationSelectionChanged', 'MONITORINGPLAN', idxNewRowSelection)
+            loadSelectedStation(app, idxStations(idxNewRowSelection))
 
         end
 
+        % Image clicked function: CancelEdition, ConfirmEdition, Refresh, 
+        % ...and 1 other component
+        function onStationLocationEditorButtonClicked(app, event)
+            
+           switch event.Source
+                case app.Refresh
+                    restoreStationCoordinates(app)
+
+                case app.ToggleEditMode
+                    if app.IsStationEditing
+                        cancelStationEdition(app)
+                    else
+                        updateLocationPanelLayout(app, 'on')
+                        focus(app.StationLatitude)
+                    end
+
+                case app.ConfirmEdition
+                    confirmStationEdition(app)
+
+                case app.CancelEdition
+                    cancelStationEdition(app)
+            end 
+
+        end
+
+        % Value changed function: StationLatitude
+        function onStationCoordinatesValueChanged(app, event)
+            
+            plotStation(app, false)
+            updateStationROI(app)
+
+            switch event.Source
+                case app.StationLatitude
+                    focus(app.StationLongitude)
+
+                case app.StationLongitude
+                    focus(app.ConfirmEdition)
+            end
+            
+        end
+
+        % Value changed function: SensorId, SensorModel, SensorUnit
+        function onSensorFieldValueChanged(app, event)
+            
+            switch event.Source
+                case app.SensorUnit
+                    updateEquipmentItems(app, 'UG')
+
+                case app.SensorModel
+                    updateEquipmentItems(app, 'MarcaModelo')
+            end
+            
+        end
+
         % Callback function: MeasTime, MeasTime
-        function onHoraValueChanging(app, event)
+        function onMeasTimeValueChanging(app, event)
 
             % Também executada ao confirmar o valor (colar texto, Enter, perda 
             % de foco), garantindo que letras e dígitos excedentes sejam 
@@ -1131,8 +1211,28 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         end
 
+        % Image clicked function: AddMeasButton
+        function onAddMeasurementButtonClicked(app, event)
+
+            addMeasurement(app)
+            
+        end
+
+        % Image clicked function: ExportButton, ImportButton
+        function onMeasurementFileButtonClicked(app, event)
+            
+            switch event.Source
+                case app.ExportButton
+                    saveMeasurements(app)
+
+                case app.ImportButton
+                    openMeasurementFile(app)
+            end
+
+        end
+
         % Callback function: AddedMeas, DeleteNodeMenu
-        function onTreeMenuSelected(app, event)
+        function onMeasurementTreeInteraction(app, event)
             
             switch event.Source
                 case app.DeleteNodeMenu
@@ -1141,95 +1241,6 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 case app.AddedMeas
                     updateMeasurementSelection(app)   
             end
-            
-        end
-
-        % Value changed function: SensorId, SensorModel, SensorUnit
-        function onEquipamentChanged(app, event)
-            
-            switch event.Source
-                case app.SensorUnit
-                    updateEquipmentItems(app, 'UG')
-
-                case app.SensorModel
-                    updateEquipmentItems(app, 'MarcaModelo')
-            end
-            
-        end
-
-        % Image clicked function: NextSelection, PreviousSelection
-        function onStationSelectionChanged(app, event)
-           
-            if isempty(app.callingApp.UITable.Selection)
-                return
-            end
-
-            idxStations         = app.callingApp.UITable.UserData;
-            idxSelectedRow      = app.callingApp.UITable.Selection;
-            idxMaxRow           = height(app.callingApp.UITable.Data);
-
-            switch event.Source
-                case app.PreviousSelection
-                    idxNewRowSelection = idxSelectedRow - 1;
-                case app.NextSelection
-                    idxNewRowSelection = idxSelectedRow + 1;
-            end
-
-            if idxNewRowSelection < 1
-                idxNewRowSelection = idxMaxRow;
-            elseif idxNewRowSelection > idxMaxRow
-                idxNewRowSelection = 1;
-            end
-
-            ipcMainMatlabCallsHandler(app.mainApp, app, 'onStationSelectionChanged', 'MONITORINGPLAN', idxNewRowSelection)
-            loadSelectedStation(app, idxStations(idxNewRowSelection))
-
-        end
-
-        % Image clicked function: CancelEdition, ConfirmEdition, Refresh, 
-        % ...and 1 other component
-        function onLocationEditionModeChanged(app, event)
-            
-           switch event.Source
-                case app.Refresh
-                    restoreStationCoordinates(app)
-
-                case app.ToggleEditMode
-                    if app.IsStationEditing
-                        cancelStationEdition(app)
-                    else
-                        updateLocationPanelLayout(app, 'on')
-                        focus(app.StationLatitude)
-                    end
-
-                case app.ConfirmEdition
-                    confirmStationEdition(app)
-
-                case app.CancelEdition
-                    cancelStationEdition(app)
-            end 
-
-        end
-
-        % Value changed function: StationLatitude
-        function onStationCoordinatesChanged(app, event)
-            
-           plotStation(app, false)
-            updateStationROI(app)
-
-            switch event.Source
-                case app.StationLatitude
-                    focus(app.StationLongitude)
-                case app.StationLongitude
-                    focus(app.ConfirmEdition)
-            end
-            
-        end
-
-        % Image clicked function: AddMeasButton
-        function onAddMeasButtonImageClicked(app, event)
-
-            addMeasurement(app)
             
         end
     end
@@ -1292,14 +1303,14 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             % Create PreviousSelection
             app.PreviousSelection = uiimage(app.GridLayout);
-            app.PreviousSelection.ImageClickedFcn = createCallbackFcn(app, @onStationSelectionChanged, true);
+            app.PreviousSelection.ImageClickedFcn = createCallbackFcn(app, @onStationNavigatorButtonClicked, true);
             app.PreviousSelection.Layout.Row = 1;
             app.PreviousSelection.Layout.Column = 9;
             app.PreviousSelection.ImageSource = 'chevron-left.svg';
 
             % Create NextSelection
             app.NextSelection = uiimage(app.GridLayout);
-            app.NextSelection.ImageClickedFcn = createCallbackFcn(app, @onStationSelectionChanged, true);
+            app.NextSelection.ImageClickedFcn = createCallbackFcn(app, @onStationNavigatorButtonClicked, true);
             app.NextSelection.Layout.Row = 1;
             app.NextSelection.Layout.Column = 10;
             app.NextSelection.ImageSource = 'chevron-right.svg';
@@ -1325,7 +1336,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             % Create ToggleEditMode
             app.ToggleEditMode = uiimage(app.StationLocationLabelGrid);
-            app.ToggleEditMode.ImageClickedFcn = createCallbackFcn(app, @onLocationEditionModeChanged, true);
+            app.ToggleEditMode.ImageClickedFcn = createCallbackFcn(app, @onStationLocationEditorButtonClicked, true);
             app.ToggleEditMode.Layout.Row = 1;
             app.ToggleEditMode.Layout.Column = 3;
             app.ToggleEditMode.HorizontalAlignment = 'left';
@@ -1334,7 +1345,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % Create Refresh
             app.Refresh = uiimage(app.StationLocationLabelGrid);
             app.Refresh.ScaleMethod = 'none';
-            app.Refresh.ImageClickedFcn = createCallbackFcn(app, @onLocationEditionModeChanged, true);
+            app.Refresh.ImageClickedFcn = createCallbackFcn(app, @onStationLocationEditorButtonClicked, true);
             app.Refresh.Visible = 'off';
             app.Refresh.Layout.Row = 1;
             app.Refresh.Layout.Column = 2;
@@ -1343,7 +1354,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             % Create ConfirmEdition
             app.ConfirmEdition = uiimage(app.StationLocationLabelGrid);
-            app.ConfirmEdition.ImageClickedFcn = createCallbackFcn(app, @onLocationEditionModeChanged, true);
+            app.ConfirmEdition.ImageClickedFcn = createCallbackFcn(app, @onStationLocationEditorButtonClicked, true);
             app.ConfirmEdition.Enable = 'off';
             app.ConfirmEdition.Layout.Row = 1;
             app.ConfirmEdition.Layout.Column = 4;
@@ -1352,7 +1363,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             % Create CancelEdition
             app.CancelEdition = uiimage(app.StationLocationLabelGrid);
-            app.CancelEdition.ImageClickedFcn = createCallbackFcn(app, @onLocationEditionModeChanged, true);
+            app.CancelEdition.ImageClickedFcn = createCallbackFcn(app, @onStationLocationEditorButtonClicked, true);
             app.CancelEdition.Enable = 'off';
             app.CancelEdition.Layout.Row = 1;
             app.CancelEdition.Layout.Column = 5;
@@ -1384,7 +1395,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             app.StationLatitude = uieditfield(app.StationLocationGrid, 'numeric');
             app.StationLatitude.Limits = [-90 90];
             app.StationLatitude.ValueDisplayFormat = '%.6f';
-            app.StationLatitude.ValueChangedFcn = createCallbackFcn(app, @onStationCoordinatesChanged, true);
+            app.StationLatitude.ValueChangedFcn = createCallbackFcn(app, @onStationCoordinatesValueChanged, true);
             app.StationLatitude.Editable = 'off';
             app.StationLatitude.FontSize = 11;
             app.StationLatitude.Layout.Row = 2;
@@ -1440,7 +1451,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % Create SensorUnit
             app.SensorUnit = uidropdown(app.SensorGrid);
             app.SensorUnit.Items = {};
-            app.SensorUnit.ValueChangedFcn = createCallbackFcn(app, @onEquipamentChanged, true);
+            app.SensorUnit.ValueChangedFcn = createCallbackFcn(app, @onSensorFieldValueChanged, true);
             app.SensorUnit.FontSize = 11;
             app.SensorUnit.BackgroundColor = [1 1 1];
             app.SensorUnit.Layout.Row = 2;
@@ -1458,7 +1469,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % Create SensorModel
             app.SensorModel = uidropdown(app.SensorGrid);
             app.SensorModel.Items = {};
-            app.SensorModel.ValueChangedFcn = createCallbackFcn(app, @onEquipamentChanged, true);
+            app.SensorModel.ValueChangedFcn = createCallbackFcn(app, @onSensorFieldValueChanged, true);
             app.SensorModel.FontSize = 11;
             app.SensorModel.BackgroundColor = [1 1 1];
             app.SensorModel.Layout.Row = 2;
@@ -1476,7 +1487,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % Create SensorId
             app.SensorId = uidropdown(app.SensorGrid);
             app.SensorId.Items = {};
-            app.SensorId.ValueChangedFcn = createCallbackFcn(app, @onEquipamentChanged, true);
+            app.SensorId.ValueChangedFcn = createCallbackFcn(app, @onSensorFieldValueChanged, true);
             app.SensorId.FontSize = 11;
             app.SensorId.BackgroundColor = [1 1 1];
             app.SensorId.Layout.Row = 4;
@@ -1532,8 +1543,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % Create MeasTime
             app.MeasTime = uieditfield(app.MeasGrid, 'text');
             app.MeasTime.CharacterLimits = [0 5];
-            app.MeasTime.ValueChangedFcn = createCallbackFcn(app, @onHoraValueChanging, true);
-            app.MeasTime.ValueChangingFcn = createCallbackFcn(app, @onHoraValueChanging, true);
+            app.MeasTime.ValueChangedFcn = createCallbackFcn(app, @onMeasTimeValueChanging, true);
+            app.MeasTime.ValueChangingFcn = createCallbackFcn(app, @onMeasTimeValueChanging, true);
             app.MeasTime.HorizontalAlignment = 'right';
             app.MeasTime.FontSize = 11;
             app.MeasTime.Placeholder = 'HH:MM';
@@ -1624,7 +1635,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % Create AddMeasButton
             app.AddMeasButton = uiimage(app.GridLayout);
             app.AddMeasButton.ScaleMethod = 'none';
-            app.AddMeasButton.ImageClickedFcn = createCallbackFcn(app, @onAddMeasButtonImageClicked, true);
+            app.AddMeasButton.ImageClickedFcn = createCallbackFcn(app, @onAddMeasurementButtonClicked, true);
             app.AddMeasButton.Layout.Row = 8;
             app.AddMeasButton.Layout.Column = [1 2];
             app.AddMeasButton.HorizontalAlignment = 'left';
@@ -1642,7 +1653,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % Create ImportButton
             app.ImportButton = uiimage(app.GridLayout);
             app.ImportButton.ScaleMethod = 'none';
-            app.ImportButton.ImageClickedFcn = createCallbackFcn(app, @onImportExportImageClicked, true);
+            app.ImportButton.ImageClickedFcn = createCallbackFcn(app, @onMeasurementFileButtonClicked, true);
             app.ImportButton.Layout.Row = 2;
             app.ImportButton.Layout.Column = 5;
             app.ImportButton.ImageSource = 'Import_16.png';
@@ -1650,14 +1661,14 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % Create ExportButton
             app.ExportButton = uiimage(app.GridLayout);
             app.ExportButton.ScaleMethod = 'none';
-            app.ExportButton.ImageClickedFcn = createCallbackFcn(app, @onImportExportImageClicked, true);
+            app.ExportButton.ImageClickedFcn = createCallbackFcn(app, @onMeasurementFileButtonClicked, true);
             app.ExportButton.Layout.Row = 2;
             app.ExportButton.Layout.Column = 6;
             app.ExportButton.ImageSource = 'Export_16.png';
 
             % Create AddedMeas
             app.AddedMeas = uitree(app.GridLayout);
-            app.AddedMeas.SelectionChangedFcn = createCallbackFcn(app, @onTreeMenuSelected, true);
+            app.AddedMeas.SelectionChangedFcn = createCallbackFcn(app, @onMeasurementTreeInteraction, true);
             app.AddedMeas.FontSize = 10;
             app.AddedMeas.FontColor = [0.502 0.502 0.502];
             app.AddedMeas.Layout.Row = [3 7];
@@ -1676,7 +1687,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             % Create DeleteNodeMenu
             app.DeleteNodeMenu = uimenu(app.TreeContextMenu);
-            app.DeleteNodeMenu.MenuSelectedFcn = createCallbackFcn(app, @onTreeMenuSelected, true);
+            app.DeleteNodeMenu.MenuSelectedFcn = createCallbackFcn(app, @onMeasurementTreeInteraction, true);
             app.DeleteNodeMenu.Text = '❌ Excluir';
 
             % Show the figure after all components are created

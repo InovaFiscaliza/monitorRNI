@@ -343,7 +343,8 @@ classdef Project < model.ProjectCommon
         function addManualMeasurement(obj, newMeasurements)
             % As medidas de um mesmo conjunto (estação+sensor) substituem as 
             % registradas anteriormente, evitando duplicidade quando o usuário
-            % salva novamente os dados de uma mesma estação.
+            % salva novamente os dados de uma mesma estação. Medidas idênticas 
+            % (mesmo "Hash") são descartadas.
             currentTable = obj.modules.MONITORINGPLAN.manualMeasurement;
 
             if ~isempty(currentTable)
@@ -352,7 +353,10 @@ classdef Project < model.ProjectCommon
                 currentTable(ismember(currentKeys, newKeys), :) = [];
             end
 
-            obj.modules.MONITORINGPLAN.manualMeasurement = sortrows([currentTable; newMeasurements], {'Station', 'SIADS', 'SerialNumber', 'Timestamp'});
+            manualTable = sortrows([currentTable; newMeasurements], {'Station', 'SIADS', 'SerialNumber', 'Timestamp'});
+            [~, uniqueIdxs] = unique(manualTable.Hash, 'stable');
+
+            obj.modules.MONITORINGPLAN.manualMeasurement = manualTable(uniqueIdxs, :);
         end
 
         %-----------------------------------------------------------------%
