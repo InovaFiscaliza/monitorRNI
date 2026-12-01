@@ -427,16 +427,19 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             manualTable = app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement;
             manualTable = manualTable(manualTable.Station == app.StationId, :);
 
-            measurements = struct([]);
+            measurements = struct('Timestamp', {}, 'Latitude', {}, 'Longitude', {}, 'Height', {}, 'FieldValue', {}, 'Sensor', {}, 'SIADS', {}, 'SerialNumber', {});
+
             for ii = 1:height(manualTable)
-                measurements(ii).Timestamp    = manualTable.Timestamp(ii);
-                measurements(ii).Latitude     = manualTable.Latitude(ii);
-                measurements(ii).Longitude    = manualTable.Longitude(ii);
-                measurements(ii).Height       = manualTable.Height(ii);
-                measurements(ii).FieldValue   = manualTable.FieldValue(ii);
-                measurements(ii).Sensor       = char(manualTable.Sensor{ii});
-                measurements(ii).SIADS        = char(manualTable.SIADS{ii});
-                measurements(ii).SerialNumber = char(manualTable.SerialNumber{ii});
+                measurements(ii) = struct( ...
+                    'Timestamp', manualTable.Timestamp(ii), ...
+                    'Latitude', manualTable.Latitude(ii), ...
+                    'Longitude', manualTable.Longitude(ii), ...
+                    'Height', manualTable.Height(ii), ...
+                    'FieldValue', manualTable.FieldValue(ii), ...
+                    'Sensor', char(manualTable.Sensor{ii}), ...
+                    'SIADS', char(manualTable.SIADS{ii}), ...
+                    'SerialNumber', char(manualTable.SerialNumber{ii}) ...
+                );
             end
         end
 
@@ -842,13 +845,55 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         %-----------------------------------------------------------------%
         function saveMeasurements(app)
             % As medidas já foram registradas no projeto ao serem adicionadas; 
-            % aqui são apenas exportadas para planilha (uma por sensor).
+            % aqui são apenas exportadas para planilha (uma por estação e sensor).
+            % A árvore exibe apenas as medidas da estação corrente, enquanto o 
+            % projeto pode conter medidas de outras estações: nesse caso, o usuário 
+            % escolhe entre exportar só as exibidas ou todas.
             if isempty(app.AddedMeas.Children)
-                ui.Dialog(app.UIFigure, 'warning', 'Adicione ao menos uma medição à árvore de medições.');
+                manualTable = model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT');
+            else
+                manualTable = buildManualTable(app, nodeMeasurements(app));
+            end
+
+            projectTable = app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement;
+            otherTable   = projectTable(projectTable.Station ~= int32(app.StationId), :);
+
+            if ~isempty(otherTable)
+                if isempty(manualTable)
+                    msgQuestion = sprintf([ ...
+                        'Não há registro de medições para a estação nº %d. Contudo, o ' ...
+                        'projeto possui outros %d registros relacionados a %d estações.<br><br>' ...
+                        'Deseja gerar a planilha com todos os registros?' ...
+                    ], app.StationId, height(otherTable), numel(unique(otherTable.Station)));
+
+                    buttonList = {'Todos', 'Cancelar'};
+
+                else
+                    msgQuestion = sprintf([ ...
+                        'Há registro de %d medições para a estação nº %d. Além disso, o ' ...
+                        'projeto possui outros %d registros relacionados a %d estações.<br><br>' ...
+                        'Deseja gerar a planilha com todos os registros?' ...
+                    ], height(manualTable), app.StationId, height(otherTable), numel(unique(otherTable.Station)));
+
+                    buttonList = {'Apenas exibidos', 'Todos', 'Cancelar'};
+                end
+
+                selection = ui.Dialog(app.UIFigure, 'uiconfirm', msgQuestion, buttonList, 1, numel(buttonList));
+
+                switch selection
+                    case 'Todos'
+                        manualTable = projectTable;
+
+                    case 'Cancelar'
+                        return
+                end
+            end
+
+            if isempty(manualTable)
+                ui.Dialog(app.UIFigure, 'warning', 'Registre ao menos uma medição.');
                 return
             end
 
-            manualTable = buildManualTable(app, nodeMeasurements(app));
             outputFiles = exportMeasurements(app, manualTable);
 
             if ~isempty(outputFiles)
@@ -882,16 +927,49 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         end
 
         %-----------------------------------------------------------------%
-        function outputFiles = exportMeasurements(app, manualTable)
-            % A planilha comporta um único sensor: havendo mais de um, é 
-            % gerado um arquivo por sensor (sufixo numérico). Os dados da 
-            % estação não constam em "manualTable", sendo obtidos do formulário.
-            stationInfo = struct( ...
-                'Latitude',     app.StationCoordinates.Latitude,  ...
-                'Longitude',    app.StationCoordinates.Longitude, ...
-                'Municipality', app.StationInfo.Municipality,     ...
-                'UF',           app.StationInfo.UF);
+        function stationInfo = exportStationInfo(app, groupTable)
+            % Dados da estação (coordenadas, município e UF) que não constam em 
+            % "manualTable". Para a estação corrente, são os do formulário; para 
+            % as demais, os da tabela de estações do projeto (vazios se ausentes).
+            if groupTable.Station(1) == int32(app.StationId)
+                stationInfo = struct( ...
+                    'Latitude',     app.StationCoordinates.Latitude,  ...
+                    'Longitude',    app.StationCoordinates.Longitude, ...
+                    'Municipality', app.StationInfo.Municipality,     ...
+                    'UF',           app.StationInfo.UF);
+                return
+            end
 
+            stationInfo  = struct('Latitude', NaN, 'Longitude', NaN, 'Municipality', '', 'UF', '');
+            stationTable = app.mainApp.projectData.modules.MONITORINGPLAN.stationTable;
+            if isempty(stationTable)
+                return
+            end
+
+            sameStation = double(stationTable.("Estação")) == double(groupTable.Station(1));
+            stationIdx  = find(sameStation & ...
+                               string(stationTable.("Serviço"))  == string(groupTable.Service{1}) & ...
+                               string(stationTable.("Entidade")) == string(groupTable.Entity{1})  & ...
+                               string(stationTable.("UD"))       == string(groupTable.UD{1}), 1);
+            if isempty(stationIdx)
+                stationIdx = find(sameStation, 1);
+            end
+
+            if ~isempty(stationIdx)
+                stationInfo = struct( ...
+                    'Latitude',     stationTable.("Latitude")(stationIdx),            ...
+                    'Longitude',    stationTable.("Longitude")(stationIdx),           ...
+                    'Municipality', char(string(stationTable.("Município")(stationIdx))), ...
+                    'UF',           char(string(stationTable.("UF")(stationIdx))));
+            end
+        end
+
+        %-----------------------------------------------------------------%
+        function outputFiles = exportMeasurements(app, manualTable)
+            % A planilha comporta uma única estação e um único sensor: havendo 
+            % mais de um conjunto, é gerado um arquivo por conjunto (sufixo 
+            % numérico). Os dados da estação não constam em "manualTable", 
+            % sendo obtidos por "exportStationInfo".
             outputFiles   = {};
             appName       = class.Constants.appName;
             nameFormatMap = {'*.xlsx', 'Excel (*.xlsx)'};
@@ -907,7 +985,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 outputFile = [outputFile '.xlsx'];
             end
 
-            groupKeys = strcat(string(manualTable.SIADS), '|', string(manualTable.SerialNumber));
+            groupKeys = strcat(string(manualTable.Station), '|', string(manualTable.SIADS), '|', string(manualTable.SerialNumber));
             [~, ~, groupIdxs] = unique(groupKeys, 'stable');
             numGroups = max(groupIdxs);
 
@@ -923,7 +1001,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                         groupFile = fullfile(folder, sprintf('%s_%d%s', name, ii, ext));
                     end
 
-                    groupTable = manualTable(groupIdxs == ii, :);
+                    groupTable  = manualTable(groupIdxs == ii, :);
+                    stationInfo = exportStationInfo(app, groupTable);
                     model.ManualMeasurementFile.write(groupTable, stationInfo, app.mainApp.projectData, app.Context, groupFile, templateFile)
                     outputFiles{end+1} = groupFile; %#ok<AGROW>
                end
@@ -959,6 +1038,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 applyImportedData(app, data)
 
             catch ME
+                struct2table(ME.stack)
                 ui.Dialog(app.UIFigure, 'error', ME.message);
             end
 
@@ -970,19 +1050,17 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % A estação é buscada na tabela de referência do PM-RNI. Caso não 
             % seja localizada, são utilizados os dados da própria planilha.
             stationTable = app.mainApp.projectData.modules.MONITORINGPLAN.stationTable;
-            stationIdx   = find(double(stationTable.("Estação")) == data.Station & ...
-                                string(stationTable.("Município")) == string(data.Municipality) & ...
-                                string(stationTable.("UF")) == string(data.UF), 1);
+            stationIdx   = find(stationTable.("Estação") == int32(data.Station), 1);
 
             if ~isempty(stationIdx)
                 loadStationData(app, stationIdx)
             else
-                app.StationIdx              = [];
-                app.StationId               = data.Station;
-                app.StationLatitude.Value        = data.StationLatitude;
-                app.StationLongitude.Value       = data.StationLongitude;
-                app.StationInfo             = struct('Service', data.Service, 'Entity', data.Entity, 'UD', data.UD, 'Municipality', data.Municipality, 'UF', data.UF);
-                app.StationCoordinates      = struct('Latitude', data.StationLatitude, 'Longitude', data.StationLongitude);
+                app.StationIdx = [];
+                app.StationId = data.Station;
+                app.StationLatitude.Value = data.StationLatitude;
+                app.StationLongitude.Value = data.StationLongitude;
+                app.StationInfo = struct('Service', data.Service, 'Entity', data.Entity, 'UD', data.UD, 'Municipality', data.Municipality, 'UF', data.UF);
+                app.StationCoordinates = struct('Latitude', data.StationLatitude, 'Longitude', data.StationLongitude);
                 updateStationNumber(app)
                 updateLocationRefresh(app)
                 updateLocationPanelLayout(app, 'off')
