@@ -79,6 +79,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
         function applyJSCustomization(app)
             appName = class(app);
             elToModify = {
+                app.LocationsTree;
                 app.prjOpenFileButton;
                 app.prjSaveButton;
                 app.prjNewProjectButton;
@@ -91,6 +92,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
 
             try
                 sendEventToHTMLSource(app.jsBackDoor, 'initializeComponents', { ...
+                    struct('appName', appName, 'dataTag', app.LocationsTree.UserData.id, 'generation', 2, 'styleImportant', struct('overflowX', 'hidden')), ... 
                     struct('appName', appName, 'dataTag', app.prjOpenFileButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Abre projeto', 'zIndex', 901)), ... 
                     struct('appName', appName, 'dataTag', app.prjSaveButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Salva projeto', 'zIndex', 901)), ... 
                     struct('appName', appName, 'dataTag', app.prjNewProjectButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Cria novo projeto', 'zIndex', 901)), ... 
@@ -169,14 +171,14 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             % apenas aquelas que compõem o relatório (inicialmente nenhuma).
             delete(app.LocationsTree.Children)
 
-            locations = {app.callingApp.TreeFileLocations.Children.NodeData};
-            for ii = 1:numel(locations)
-                uitreenode(app.LocationsTree, 'Text', locations{ii});
+            locationGroups = unique({app.mainApp.measData.Location});
+            for ii = 1:numel(locationGroups)
+                uitreenode(app.LocationsTree, 'Text', locationGroups{ii});
             end
 
             % CheckedNodes só aceita array vazio 0x0 ou nós-filhos; por isso a
             % atribuição é omitida quando nenhuma localidade está marcada.
-            isChecked = ismember(locations, app.callingApp.reportLocations);
+            isChecked = ismember(locationGroups, app.projectData.modules.(app.inputArgs.context).reportLocations);
             if any(isChecked)
                 app.LocationsTree.CheckedNodes = app.LocationsTree.Children(isChecked);
             end
@@ -459,12 +461,12 @@ classdef dockReportLib_exported < matlab.apps.AppBase
         function onLocationCheckChanged(app, event)
 
             % Com nenhum nó marcado, CheckedNodes pode não ser um TreeNode (sem propriedade Text).
-            checkedNodes     = app.LocationsTree.CheckedNodes;
+            checkedNodes = app.LocationsTree.CheckedNodes;
             checkedLocations = {};
             if isa(checkedNodes, 'matlab.ui.container.TreeNode') && ~isempty(checkedNodes)
                 checkedLocations = {checkedNodes.Text};
             end
-            app.callingApp.reportLocations = checkedLocations;
+            app.projectData.modules.(app.inputArgs.context).reportLocations = checkedLocations;
 
             ipcMainMatlabCallsHandler(app.mainApp, app, 'onReportLocationsChanged', app.inputArgs.context)
             
