@@ -965,6 +965,21 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         end
 
         %-----------------------------------------------------------------%
+        function croquiFile = exportCroquiImage(app)
+            ensureMeasuresVisible(app)
+            pause(0.100)
+
+            try
+                tempFolder = app.mainApp.General.fileFolder.tempPath;
+                croquiFile = fullfile(tempFolder, sprintf('Croqui_%d_%s.png', app.StationId, char(datetime('now', 'Format', 'yyyyMMdd_HHmmss'))));
+
+                exportgraphics(app.AxesContainer, croquiFile, 'ContentType', 'image', 'Resolution', app.mainApp.General.reportLib.image.resolutionDpi, 'BackgroundColor', [0,0,0])
+            catch
+                croquiFile = '';
+            end
+        end
+
+        %-----------------------------------------------------------------%
         function outputFiles = exportMeasurements(app, manualTable)
             % A planilha comporta uma única estação e um único sensor: havendo 
             % mais de um conjunto, é gerado um arquivo por conjunto (sufixo 
@@ -991,8 +1006,10 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             d = ui.Dialog(app.UIFigure, 'progressdlg', 'Em andamento a criação da planilha de medidas.');
 
+            croquiFile = '';
             try
                templateFile = model.ManualMeasurementFile.templateFile(app.mainApp.rootFolder);
+               croquiFile   = exportCroquiImage(app);
 
                for ii = 1:numGroups
                     groupFile = outputFile;
@@ -1003,11 +1020,15 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
                     groupTable  = manualTable(groupIdxs == ii, :);
                     stationInfo = exportStationInfo(app, groupTable);
-                    model.ManualMeasurementFile.write(groupTable, stationInfo, app.mainApp.projectData, app.Context, groupFile, templateFile)
+                    model.ManualMeasurementFile.write(groupTable, stationInfo, app.mainApp.projectData, app.Context, groupFile, templateFile, croquiFile)
                     outputFiles{end+1} = groupFile; %#ok<AGROW>
                end
             catch ME
                 ui.Dialog(app.UIFigure, 'error', ME.message);
+            end
+
+            if isfile(croquiFile)
+                delete(croquiFile)
             end
 
             delete(d)

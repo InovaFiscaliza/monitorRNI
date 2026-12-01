@@ -24,7 +24,7 @@ classdef (Abstract) ManualMeasurementFile
     properties (Constant)
         %-----------------------------------------------------------------%
         TEMPLATE_FILE    = 'Tabela de Resultados de Medição da Exposição Humana a CEMRF.xlsx'
-        SHEET_NAME       = 'Tabela de Medições'
+        SHEET_NAMES      = ["Tabela de Medições", "Anexo I - Croqui"]
         FIRST_DATA_ROW   = 9
         TEMPLATE_ROWS    = 14
         MEASUREMENT_TYPE = 'Portátil'
@@ -67,15 +67,25 @@ classdef (Abstract) ManualMeasurementFile
         end
 
         %-----------------------------------------------------------------%
-        function write(manualTable, stationInfo, projectData, context, outputFile, templateFullPath)
+        function write(manualTable, stationInfo, projectData, context, outputFile, templateFullPath, croquiFile)
             % "manualTable" possui o formato de model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT'),
             % devendo conter as medidas de uma única estação e sensor. Os demais
             % dados da estação (struct com os campos "Latitude", "Longitude",
             % "Municipality" e "UF") são fornecidos por "stationInfo". Atividade 
             % de inspeção, processo SEI e UD são obtidos de "projectData" no 
-            % contexto "context".
+            % contexto "context". O cabeçalho é escrito nas duas abas ("Tabela 
+            % de Medições" e "Anexo I - Croqui"); se informado, "croquiFile" 
+            % (imagem) é inserida na área do croqui da segunda aba.
+            arguments
+                manualTable
+                stationInfo
+                projectData
+                context
+                outputFile
+                templateFullPath
+                croquiFile char = ''
+            end
 
-            sheetName = model.ManualMeasurementFile.SHEET_NAME;
             firstRow  = model.ManualMeasurementFile.FIRST_DATA_ROW;
             numRows   = height(manualTable);
 
@@ -97,8 +107,9 @@ classdef (Abstract) ManualMeasurementFile
 
             try
                 workbook = hExcel.Workbooks.Open(outputFile);
-                worksheet = workbook.Worksheets.Item(sheetName);
-
+                worksheet = workbook.Worksheets.Item(1);
+                
+                % ## ABA 1 "Tabela de Medições" ##
                 % Insere linhas adicionais, se necessário.
                 if numRows > model.ManualMeasurementFile.TEMPLATE_ROWS
                     insertCount = numRows - model.ManualMeasurementFile.TEMPLATE_ROWS;
@@ -131,6 +142,7 @@ classdef (Abstract) ManualMeasurementFile
                 % O título é mantido com a formatação padrão da célula e o valor
                 % (subtítulo, após a quebra de linha) recebe negrito e tamanho 11. 
                 % O título deve terminar em ":" para que "read" extraia o valor.
+                % O mesmo cabeçalho (e posições) é escrito na aba 2.
                 header = {
                     'B3', 'ATIVIDADE DE INSPEÇÃO:', issueText
                     'D3', 'SEI:', seiText
@@ -140,20 +152,9 @@ classdef (Abstract) ManualMeasurementFile
                     'B6', 'MEDIDOR UTILIZADO:',  sprintf('%s (SIADS: %s)', info.Sensor{1}, info.SIADS{1})
                 };
 
-                for k = 1:size(header, 1)
-                    cellRange = worksheet.Range(header{k, 1});
-                    title     = header{k, 2};
-                    subtitle  = char(header{k, 3});
-
-                    cellRange.Value = [title newline subtitle];
-
-                    if ~isempty(subtitle)
-                        subtitleChars = get(cellRange, 'Characters', numel(title) + 2, numel(subtitle));
-                        subtitleChars.Font.Bold = true;
-                        subtitleChars.Font.Size = 11;
-                    end
-                end
-
+                croquiWorksheet = workbook.Worksheets.Item(2);
+                writeHeader(worksheet, header)
+                writeHeader(croquiWorksheet, header)
                 % Medidas. As colunas C e E são evitadas por pertencerem a células
                 % mescladas (B:C e D:E).
                 bandText = model.ManualMeasurementFile.getSensorBand(info.Sensor{1});
@@ -191,6 +192,22 @@ classdef (Abstract) ManualMeasurementFile
                 rangeAddress = sprintf('B%d:%s%d', firstRow, lastColumn, lastRow);
                 worksheet.Range(rangeAddress).Value = block;
 
+                % ## ABA 2 "Anexo I - Croqui" ##
+                % A imagem é ajustada (sem distorção) e centralizada na área 
+                % mesclada do croqui, que se inicia em B8.
+                if ~isempty(croquiFile)
+                    if ~isfile(croquiFile)
+                        error('model:ManualMeasurementFile:CroquiNotFound', 'Imagem do croqui "%s" não encontrada.', croquiFile)
+                    end
+
+                    area  = croquiWorksheet.Range('B8').MergeArea;
+                    shape = croquiWorksheet.Shapes.AddPicture(croquiFile, 0, -1, area.Left, area.Top, -1, -1);
+                    shape.LockAspectRatio = -1;
+                    shape.Width = shape.Width * min(area.Width/shape.Width, area.Height/shape.Height);
+                    shape.Left  = area.Left + (area.Width  - shape.Width)  / 2;
+                    shape.Top   = area.Top  + (area.Height - shape.Height) / 2;
+                end
+
                 % Salva e fecha.
                 workbook.Save();
                 workbook.Close(false);
@@ -215,16 +232,10 @@ classdef (Abstract) ManualMeasurementFile
 
         %-----------------------------------------------------------------%
         function data = read(fileName)
-            sheetName = model.ManualMeasurementFile.SHEET_NAME;
-
-            if ~ismember(sheetName, sheetnames(fileName))
-                error('model:ManualMeasurementFile:InvalidFormat', 'A planilha não possui a aba "%s".', sheetName)
-            end
-
             % Sem "Range", readcell desconsidera linhas e colunas vazias iniciais, 
             % razão pela qual as posições não são presumidas: as informações são 
             % localizadas pelos títulos (rótulos "XXX:" e cabeçalho da tabela).
-            raw = readcell(fileName, 'Sheet', sheetName);
+            raw = readcell(fileName, 'Sheet', 1);
 
             headerRow = findHeaderRow(raw);
             if isempty(headerRow)
@@ -346,6 +357,23 @@ classdef (Abstract) ManualMeasurementFile
     end
 end
 
+
+%-------------------------------------------------------------------------%
+function writeHeader(worksheet, header)
+    for k = 1:size(header, 1)
+        cellRange = worksheet.Range(header{k, 1});
+        title     = header{k, 2};
+        subtitle  = char(header{k, 3});
+
+        cellRange.Value = [title newline subtitle];
+
+        if ~isempty(subtitle)
+            subtitleChars = get(cellRange, 'Characters', numel(title) + 2, numel(subtitle));
+            subtitleChars.Font.Bold = true;
+            subtitleChars.Font.Size = 11;
+        end
+    end
+end
 
 %-------------------------------------------------------------------------%
 function quitExcel(hExcel)
