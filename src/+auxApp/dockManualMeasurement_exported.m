@@ -58,6 +58,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
     properties (Access = private)
         %-----------------------------------------------------------------%
         Role = 'secondaryDockApp'
+        Context = ''
     end
 
 
@@ -185,11 +186,12 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             end
 
             hROI = images.roi.Point(app.UIAxes, ...
-                'Position',   [app.StationLatitude.Value, app.StationLongitude.Value], ...
-                'Color',      app.mainApp.General.plot.selectedStation.color, ...
-                'MarkerSize', 12,                                             ...
-                'Deletable',  false,                                          ...
-                'Tag',        'StationROI');
+                'Position', [app.StationLatitude.Value, app.StationLongitude.Value], ...
+                'Color', app.mainApp.General.plot.selectedStation.color, ...
+                'MarkerSize', 12, ...
+                'Deletable',  false, ...
+                'Tag', 'StationROI' ...
+            );
 
             addlistener(hROI, 'MovingROI', @(src, evt)onStationROIEvent(app, src, evt));
             addlistener(hROI, 'ROIMoved',  @(src, evt)onStationROIEvent(app, src, evt));
@@ -242,9 +244,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                     app.CancelEdition.Enable  = 0;
             end
 
-            if ~isempty(app.UIAxes) && isvalid(app.UIAxes)
-                updateStationROI(app)
-            end
+            updateStationROI(app)
         end
 
         %-----------------------------------------------------------------%
@@ -284,10 +284,11 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 hROI = images.roi.Point(app.UIAxes, ...
                     'Position',  [measurement.Latitude, measurement.Longitude], ...
                     'Color',     measurementColor(app, measurement.FieldValue), ...
-                    'MarkerSize', 10,                                           ...
-                    'Deletable', false,                                         ...
-                    'Tag',       'MeasurementPoint',                            ...
-                    'UserData',  selectedNodes(ii));
+                    'MarkerSize', 12, ...
+                    'Deletable', false, ...
+                    'Tag', 'MeasurementPoint', ...
+                    'UserData',  selectedNodes(ii) ...
+                );
 
                 addlistener(hROI, 'MovingROI', @(src, evt)onMeasurementROIEvent(app, src, evt));
                 addlistener(hROI, 'ROIMoved',  @(src, evt)onMeasurementROIEvent(app, src, evt));
@@ -831,11 +832,11 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         %-----------------------------------------------------------------%
         function htmlText = measurementNodeText(app, measurement)
             htmlText   = sprintf([ ...
-                '<br><font style="font-size: 12px; font-weight: bold; ' ...
-                'color: #000000;">%.1f V/m</font><br>🕒 %s</font><br>' ...
-                '🌐 (%.6f°, %.6f°, %.1f m)<br>' ...
-                '📡 %s (SIADS: %s)<br><br>' ...
-            ], measurement.FieldValue, char(measurement.Timestamp), measurement.Latitude, measurement.Longitude, measurement.Height, measurement.Sensor, measurement.SIADS);
+                '<br><font style="font-size: 12px; font-weight: bold; color: #000000;">%.1f V/m</font><br>' ...
+                '📡 %s (SIADS: %s)<br>' ...
+                '🕒 %s<br>' ...
+                '🌐 (%.6f°, %.6f°, %.1f m)<br><br>' ...
+            ], measurement.FieldValue, measurement.Sensor, measurement.SIADS, char(measurement.Timestamp), measurement.Latitude, measurement.Longitude, measurement.Height);
         end
 
         %-----------------------------------------------------------------%
@@ -863,7 +864,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             repeatText = @(x) repmat({char(x)}, numRows, 1);
 
             manualTable = table( ...
-                repmat(app.StationId, numRows, 1), ...
+                repmat(int32(app.StationId), numRows, 1), ...
                 repeatText(app.StationInfo.Service),       ...
                 repeatText(app.StationInfo.Entity),        ...
                 repeatText(app.StationInfo.UD),            ...
@@ -923,7 +924,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                     end
 
                     groupTable = manualTable(groupIdxs == ii, :);
-                    model.ManualMeasurementFile.write(groupTable, stationInfo, groupFile, templateFile)
+                    model.ManualMeasurementFile.write(groupTable, stationInfo, app.mainApp.projectData, app.Context, groupFile, templateFile)
                     outputFiles{end+1} = groupFile; %#ok<AGROW>
                end
             catch ME
@@ -1055,6 +1056,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             try
                 appEngine.boot(app, app.Role, mainApp, callingApp)
 
+                app.Context = context;
                 applyJSCustomizations(app)
                 initialValues(app, stationIdx)
                 
@@ -1150,6 +1152,15 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
                 case app.SensorModel
                     updateEquipmentItems(app, 'MarcaModelo')
+            end
+            
+        end
+
+        % Value changed function: MeasDate
+        function onMeasDateValueChanged(app, event)
+            
+            if ~isnat(app.MeasDate.Value)
+                focus(app.MeasTime)
             end
             
         end
@@ -1525,6 +1536,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % Create MeasDate
             app.MeasDate = uidatepicker(app.MeasGrid);
             app.MeasDate.DisplayFormat = 'dd/MM/yyyy';
+            app.MeasDate.ValueChangedFcn = createCallbackFcn(app, @onMeasDateValueChanged, true);
             app.MeasDate.FontSize = 11;
             app.MeasDate.Placeholder = 'dd/mm/yyyy';
             app.MeasDate.Layout.Row = 2;

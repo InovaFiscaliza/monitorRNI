@@ -429,7 +429,7 @@ classdef winMonitorRNI_exported < matlab.apps.AppBase
                 );
                 popupSpecifications(1, :) = {"ReportLib",              890, 600, false};
                 popupSpecifications(2, :) = {"ListOfLocation",         540, 464, false};
-                popupSpecifications(3, :) = {"StationInfo",            540, 464, false};
+                popupSpecifications(3, :) = {"StationInfo",            620, 458, false};
                 popupSpecifications(4, :) = {"RFDataHubLocation",      412, 156, false};
                 popupSpecifications(5, :) = {"RFDataHubChannelReport", 720, 560, true};
                 popupSpecifications(6, :) = {"TableFilter",            518, 376, false};

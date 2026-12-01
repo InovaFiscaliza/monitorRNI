@@ -67,11 +67,13 @@ classdef (Abstract) ManualMeasurementFile
         end
 
         %-----------------------------------------------------------------%
-        function write(manualTable, stationInfo, outputFile, templateFullPath)
+        function write(manualTable, stationInfo, projectData, context, outputFile, templateFullPath)
             % "manualTable" possui o formato de model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT'),
             % devendo conter as medidas de uma única estação e sensor. Os demais
             % dados da estação (struct com os campos "Latitude", "Longitude",
-            % "Municipality" e "UF") são fornecidos por "stationInfo".
+            % "Municipality" e "UF") são fornecidos por "stationInfo". Atividade 
+            % de inspeção, processo SEI e UD são obtidos de "projectData" no 
+            % contexto "context".
 
             sheetName = model.ManualMeasurementFile.SHEET_NAME;
             firstRow  = model.ManualMeasurementFile.FIRST_DATA_ROW;
@@ -109,16 +111,47 @@ classdef (Abstract) ManualMeasurementFile
                 % Cabeçalho (o valor é registrado na própria célula do rótulo).
                 info = manualTable(1, :);
 
+                issue = projectData.modules.(context).ui.issue;
+                issueText = '';
+                if isnumeric(issue) && isscalar(issue) && isfinite(issue) && issue > 0
+                    issueText = sprintf('%.0f', issue);
+                end
+
+                % Os detalhes da atividade são obtidos do cache de "projectData" 
+                % (vazio se ainda não consultados).
+                seiText = '';
+                try
+                    issueDetails = getIssueDetailsFromCache(projectData, projectData.modules.(context).ui.system, issue);
+                    seiText = issueDetails.issueContext.acao.sei.processo;
+                catch
+                end
+
+                unitText = projectData.modules.(context).ui.unit;
+
+                % O título é mantido com a formatação padrão da célula e o valor
+                % (subtítulo, após a quebra de linha) recebe negrito e tamanho 11. 
+                % O título deve terminar em ":" para que "read" extraia o valor.
                 header = {
-                    'B4', sprintf('Entidade Fiscalizada: %s', info.Entity{1})
-                    'B5', sprintf('Serviço: %s', info.Service{1})
-                    'F5', sprintf('Unidade Descentralizada: %s', info.UD{1})
-                    'B6', sprintf('Medidor utilizado (Marca/Modelo): %s', info.Sensor{1})
-                    'H6', sprintf('Patrimônio: %s', info.SIADS{1})
+                    'B3', 'ATIVIDADE DE INSPEÇÃO:', issueText
+                    'D3', 'SEI:', seiText
+                    'F3', 'UD:', unitText
+                    'B4', 'FISCALIZADA:', textFormatGUI.cellstr2FriendlyListWithQuotes(string(unique(manualTable.Station)))
+                    'B5', 'SERVIÇO:', textFormatGUI.cellstr2FriendlyListWithQuotes(string(unique(manualTable.Service)))
+                    'B6', 'MEDIDOR UTILIZADO:',  sprintf('%s (SIADS: %s)', info.Sensor{1}, info.SIADS{1})
                 };
 
                 for k = 1:size(header, 1)
-                    worksheet.Range(header{k, 1}).Value = header{k, 2};
+                    cellRange = worksheet.Range(header{k, 1});
+                    title     = header{k, 2};
+                    subtitle  = char(header{k, 3});
+
+                    cellRange.Value = [title newline subtitle];
+
+                    if ~isempty(subtitle)
+                        subtitleChars = get(cellRange, 'Characters', numel(title) + 2, numel(subtitle));
+                        subtitleChars.Font.Bold = true;
+                        subtitleChars.Font.Size = 11;
+                    end
                 end
 
                 % Medidas. As colunas C e E são evitadas por pertencerem a células
@@ -132,7 +165,7 @@ classdef (Abstract) ManualMeasurementFile
                 block = [ ...
                     cellstr(compose('P%d', (1:numRows)')), ...
                     cellstr(string(manualTable.Timestamp, 'dd/MM/yyyy HH:mm')), ...
-                    num2cell(manualTable.Station), ...
+                    num2cell(double(manualTable.Station)), ...
                     num2cell(repmat(stationInfo.Latitude, numRows, 1)), ...
                     num2cell(repmat(stationInfo.Longitude, numRows, 1)), ...
                     repmat({char(stationInfo.Municipality)}, numRows, 1), ...
