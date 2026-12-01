@@ -213,6 +213,10 @@ classdef Project < model.ProjectCommon
 
                             obj.modules.(context).annotationTable = prjData.variables.modules.(context).annotationTable;
 
+                            if isfield(prjData.variables.modules.(context), 'reportLocations')
+                                obj.modules.(context).reportLocations = prjData.variables.modules.(context).reportLocations;
+                            end
+
                             if isfield(prjData.variables.modules.(context), 'manualMeasurement')
                                 obj.modules.(context).manualMeasurement = prjData.variables.modules.(context).manualMeasurement;
                             end
@@ -636,6 +640,10 @@ classdef Project < model.ProjectCommon
                     for ii = 1:numel(contextList)
                         context = contextList{ii};
                         obj.modules.(context).ui.selectedGroup = '';
+
+                        % Localidades de agrupamento que compõem o relatório (marcadas em
+                        % auxApp.dockReportLib). Inicia vazia (nenhuma localidade marcada).
+                        obj.modules.(context).reportLocations = {};
                         
                         obj.modules.(context).analysis = struct( ...
                             'maxMeasurementDistanceKm', [], ...

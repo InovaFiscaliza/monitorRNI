@@ -308,7 +308,7 @@ classdef dockStationInfo_exported < matlab.apps.AppBase
             if isempty(Container)
                 app.UIFigure = uifigure('Visible', 'off');
                 app.UIFigure.AutoResizeChildren = 'off';
-                app.UIFigure.Position = [100 100 540 464];
+                app.UIFigure.Position = [100 100 620 458];
                 app.UIFigure.Name = 'monitorRNI';
                 app.UIFigure.Icon = 'icon_48.png';
                 app.UIFigure.Resize = 'off';
@@ -334,8 +334,8 @@ classdef dockStationInfo_exported < matlab.apps.AppBase
 
             % Create GridLayout
             app.GridLayout = uigridlayout(app.Container);
-            app.GridLayout.ColumnWidth = {442, 24, 24};
-            app.GridLayout.RowHeight = {40, 22, 160, 22, 160};
+            app.GridLayout.ColumnWidth = {522, 24, 24};
+            app.GridLayout.RowHeight = {40, 22, 160, 22, 154};
             app.GridLayout.ColumnSpacing = 5;
             app.GridLayout.RowSpacing = 5;
             app.GridLayout.Padding = [20 20 20 20];
@@ -413,9 +413,10 @@ classdef dockStationInfo_exported < matlab.apps.AppBase
 
             % Create EditableFieldsGrid
             app.EditableFieldsGrid = uigridlayout(app.EditableFieldsPanel);
-            app.EditableFieldsGrid.ColumnWidth = {'1x', '1x', 212};
-            app.EditableFieldsGrid.RowHeight = {17, 22, 22, '1x'};
+            app.EditableFieldsGrid.ColumnWidth = {'1x', 212};
+            app.EditableFieldsGrid.RowHeight = {17, 22, 22, 60};
             app.EditableFieldsGrid.RowSpacing = 5;
+            app.EditableFieldsGrid.Padding = [10 10 10 5];
             app.EditableFieldsGrid.BackgroundColor = [1 1 1];
 
             % Create ReasonLabel
@@ -423,7 +424,7 @@ classdef dockStationInfo_exported < matlab.apps.AppBase
             app.ReasonLabel.VerticalAlignment = 'bottom';
             app.ReasonLabel.FontSize = 11;
             app.ReasonLabel.Layout.Row = 1;
-            app.ReasonLabel.Layout.Column = [1 3];
+            app.ReasonLabel.Layout.Column = [1 2];
             app.ReasonLabel.Text = 'Motivo:';
 
             % Create Reason
@@ -433,7 +434,7 @@ classdef dockStationInfo_exported < matlab.apps.AppBase
             app.Reason.FontSize = 11;
             app.Reason.BackgroundColor = [1 1 1];
             app.Reason.Layout.Row = 2;
-            app.Reason.Layout.Column = [1 3];
+            app.Reason.Layout.Column = [1 2];
             app.Reason.Value = {};
 
             % Create optNotesLabel
@@ -449,7 +450,7 @@ classdef dockStationInfo_exported < matlab.apps.AppBase
             app.optNotes.ValueChangedFcn = createCallbackFcn(app, @onFormValueChanged, true);
             app.optNotes.FontSize = 11;
             app.optNotes.Layout.Row = 4;
-            app.optNotes.Layout.Column = [1 2];
+            app.optNotes.Layout.Column = 1;
 
             % Create LocationLabelGrid
             app.LocationLabelGrid = uigridlayout(app.EditableFieldsGrid);
@@ -458,7 +459,7 @@ classdef dockStationInfo_exported < matlab.apps.AppBase
             app.LocationLabelGrid.ColumnSpacing = 5;
             app.LocationLabelGrid.Padding = [0 0 0 0];
             app.LocationLabelGrid.Layout.Row = 3;
-            app.LocationLabelGrid.Layout.Column = 3;
+            app.LocationLabelGrid.Layout.Column = 2;
             app.LocationLabelGrid.BackgroundColor = [1 1 1];
 
             % Create LocationLabel
@@ -509,7 +510,7 @@ classdef dockStationInfo_exported < matlab.apps.AppBase
             app.LocationPanel = uipanel(app.EditableFieldsGrid);
             app.LocationPanel.AutoResizeChildren = 'off';
             app.LocationPanel.Layout.Row = 4;
-            app.LocationPanel.Layout.Column = 3;
+            app.LocationPanel.Layout.Column = 2;
 
             % Create LocationPanelGrid
             app.LocationPanelGrid = uigridlayout(app.LocationPanel);
