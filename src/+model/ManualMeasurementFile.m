@@ -135,8 +135,8 @@ classdef (Abstract) ManualMeasurementFile
                     'B3', 'ATIVIDADE DE INSPEÇÃO:', issueText
                     'D3', 'SEI:', seiText
                     'F3', 'UD:', unitText
-                    'B4', 'FISCALIZADA:', textFormatGUI.cellstr2FriendlyListWithQuotes(string(unique(manualTable.Station)))
-                    'B5', 'SERVIÇO:', textFormatGUI.cellstr2FriendlyListWithQuotes(string(unique(manualTable.Service)))
+                    'B4', 'ESTAÇÃO:', num2str(manualTable.Station(1))
+                    'B5', 'SERVIÇO:', manualTable.Service{1}
                     'B6', 'MEDIDOR UTILIZADO:',  sprintf('%s (SIADS: %s)', info.Sensor{1}, info.SIADS{1})
                 };
 
@@ -162,12 +162,18 @@ classdef (Abstract) ManualMeasurementFile
                     bandText = '';
                 end
 
+                % Coordenadas ausentes (estação fora da tabela de estações) ficam vazias.
+                stationLatitude  = stationInfo.Latitude;
+                stationLongitude = stationInfo.Longitude;
+                if isnan(stationLatitude),  stationLatitude  = []; end
+                if isnan(stationLongitude), stationLongitude = []; end
+
                 block = [ ...
                     cellstr(compose('P%d', (1:numRows)')), ...
                     cellstr(string(manualTable.Timestamp, 'dd/MM/yyyy HH:mm')), ...
                     num2cell(double(manualTable.Station)), ...
-                    num2cell(repmat(stationInfo.Latitude, numRows, 1)), ...
-                    num2cell(repmat(stationInfo.Longitude, numRows, 1)), ...
+                    repmat({stationLatitude},  numRows, 1), ...
+                    repmat({stationLongitude}, numRows, 1), ...
                     repmat({char(stationInfo.Municipality)}, numRows, 1), ...
                     repmat({char(stationInfo.UF)}, numRows, 1), ...
                     repmat({model.ManualMeasurementFile.MEASUREMENT_TYPE}, numRows, 1), ...
@@ -210,22 +216,53 @@ classdef (Abstract) ManualMeasurementFile
         %-----------------------------------------------------------------%
         function data = read(fileName)
             sheetName = model.ManualMeasurementFile.SHEET_NAME;
-            firstRow  = model.ManualMeasurementFile.FIRST_DATA_ROW;
 
             if ~ismember(sheetName, sheetnames(fileName))
                 error('model:ManualMeasurementFile:InvalidFormat', 'A planilha não possui a aba "%s".', sheetName)
             end
 
-            % O intervalo é explícito para que as coordenadas das células 
-            % coincidam com os índices da matriz (A1 = raw{1,1}).
-            raw = readcell(fileName, 'Sheet', sheetName, 'Range', 'A1:O1000');
+            % Sem "Range", readcell desconsidera linhas e colunas vazias iniciais, 
+            % razão pela qual as posições não são presumidas: as informações são 
+            % localizadas pelos títulos (rótulos "XXX:" e cabeçalho da tabela).
+            raw = readcell(fileName, 'Sheet', sheetName);
+
+            headerRow = findHeaderRow(raw);
+            if isempty(headerRow)
+                error('model:ManualMeasurementFile:InvalidFormat', 'Não foi localizado o cabeçalho da tabela de medidas ("Ponto de Medição").')
+            end
+
+            columns = struct( ...
+                'Point',            findColumn(raw, headerRow, '^Ponto de Medi'),               ...
+                'Timestamp',        findColumn(raw, headerRow, '^Data e Hora'),                 ...
+                'Station',          findColumn(raw, headerRow, '^N.{1,2} da Esta..o'),          ...
+                'StationLatitude',  findColumn(raw, headerRow, '^Latitude da Esta..o'),         ...
+                'StationLongitude', findColumn(raw, headerRow, '^Longitude da Esta..o'),        ...
+                'Municipality',     findColumn(raw, headerRow, '^Munic.pio'),                   ...
+                'UF',               findColumn(raw, headerRow, '^UF$'),                         ...
+                'Latitude',         findColumn(raw, headerRow, '^Latitude do Ponto'),           ...
+                'Longitude',        findColumn(raw, headerRow, '^Longitude do Ponto'),          ...
+                'FieldValue',       findColumn(raw, headerRow, '^Valor Medido M.dio') ...
+            );
+
+            requiredColumns = {'Timestamp', 'Latitude', 'Longitude', 'FieldValue'};
+            missingColumns  = requiredColumns(cellfun(@(x) columns.(x) == 0, requiredColumns));
+            if ~isempty(missingColumns)
+                error('model:ManualMeasurementFile:InvalidFormat', 'Colunas não localizadas no cabeçalho da tabela: %s.', strjoin(missingColumns, ', '))
+            end
+
+            % "MEDIDOR UTILIZADO:<quebra de linha>Marca / Modelo (SIADS: 123)"
+            sensorText = findLabeledText(raw, headerRow, 'MEDIDOR UTILIZADO');
+            medidor = regexp(sensorText, '^(?<Sensor>.*?)\s*\(SIADS:\s*(?<SIADS>[^)]*?)\s*\)', 'names', 'once');
+            if isempty(medidor)
+                medidor = struct('Sensor', sensorText, 'SIADS', '');
+            end
 
             data = struct( ...
-                'Entity',  afterColon(cellText(raw, 4, 2)), ...
-                'Service', afterColon(cellText(raw, 5, 2)), ...
-                'UD',      afterColon(cellText(raw, 5, 4)), ...
-                'Sensor',  afterColon(cellText(raw, 6, 2)), ...
-                'SIADS',   afterColon(cellText(raw, 6, 6)) ...
+                'Entity',  findLabeledText(raw, headerRow, 'FISCALIZADA'), ...
+                'Service', findLabeledText(raw, headerRow, 'SERVI.O'),     ...
+                'UD',      findLabeledText(raw, headerRow, 'UD'),          ...
+                'Sensor',  medidor.Sensor,                                 ...
+                'SIADS',   medidor.SIADS                                   ...
             );
 
             timestamps = NaT(0, 1);
@@ -234,30 +271,30 @@ classdef (Abstract) ManualMeasurementFile
             fieldValue = zeros(0, 1);
             invalidRows = [];
 
-            for rowIdx = firstRow:size(raw, 1)
-                if startsWith(cellText(raw, rowIdx, 2), 'Observa')
+            for rowIdx = headerRow+1:size(raw, 1)
+                if startsWith(cellText(raw, rowIdx, columns.Point), 'Observa')
                     break
                 end
 
-                latitude  = cellNumber(raw, rowIdx, 11);
-                longitude = cellNumber(raw, rowIdx, 12);
-                value     = cellNumber(raw, rowIdx, 13);
+                latitude  = cellNumber(raw, rowIdx, columns.Latitude);
+                longitude = cellNumber(raw, rowIdx, columns.Longitude);
+                value     = cellNumber(raw, rowIdx, columns.FieldValue);
                 if any(isnan([latitude, longitude, value]))
                     continue
                 end
 
-                timestamp = cellDatetime(raw, rowIdx, 3);
+                timestamp = cellDatetime(raw, rowIdx, columns.Timestamp);
                 if isnat(timestamp)
                     invalidRows(end+1) = rowIdx; %#ok<AGROW>
                     continue
                 end
 
                 if isempty(timestamps)
-                    data.Station          = cellNumber(raw, rowIdx, 4);
-                    data.StationLatitude  = cellNumber(raw, rowIdx, 5);
-                    data.StationLongitude = cellNumber(raw, rowIdx, 6);
-                    data.Municipality     = cellText(raw, rowIdx, 7);
-                    data.UF               = cellText(raw, rowIdx, 8);
+                    data.Station          = cellNumber(raw, rowIdx, columns.Station);
+                    data.StationLatitude  = cellNumber(raw, rowIdx, columns.StationLatitude);
+                    data.StationLongitude = cellNumber(raw, rowIdx, columns.StationLongitude);
+                    data.Municipality     = cellText(raw, rowIdx, columns.Municipality);
+                    data.UF               = cellText(raw, rowIdx, columns.UF);
                 end
 
                 timestamps(end+1, 1) = timestamp;
@@ -326,9 +363,52 @@ function text = afterColon(text)
 end
 
 %-------------------------------------------------------------------------%
+function rowIdx = findHeaderRow(raw)
+    % Primeira linha cuja primeira célula preenchida é "Ponto de Medição...".
+    rowIdx = [];
+    for ii = 1:size(raw, 1)
+        if any(cellfun(@(x) ~isempty(regexpi(x, '^Ponto de Medi', 'once')), cellTexts(raw(ii, :))))
+            rowIdx = ii;
+            return
+        end
+    end
+end
+
+%-------------------------------------------------------------------------%
+function colIdx = findColumn(raw, headerRow, pattern)
+    % Índice da coluna cujo título (linha "headerRow") satisfaz "pattern" 
+    % (0 se ausente).
+    titles = cellTexts(raw(headerRow, :));
+    colIdx = find(cellfun(@(x) ~isempty(regexpi(x, pattern, 'once')), titles), 1);
+    if isempty(colIdx)
+        colIdx = 0;
+    end
+end
+
+%-------------------------------------------------------------------------%
+function text = findLabeledText(raw, headerRow, labelPattern)
+    % Valor de células "RÓTULO:<quebra de linha>valor" localizadas acima do 
+    % cabeçalho da tabela (vazio se ausente).
+    text = '';
+    for ii = 1:headerRow-1
+        rowTexts = cellTexts(raw(ii, :));
+        colIdx   = find(cellfun(@(x) ~isempty(regexpi(x, ['^' labelPattern '\s*:'], 'once')), rowTexts), 1);
+        if ~isempty(colIdx)
+            text = afterColon(rowTexts{colIdx});
+            return
+        end
+    end
+end
+
+%-------------------------------------------------------------------------%
+function texts = cellTexts(rawRow)
+    texts = arrayfun(@(ii) cellText(rawRow, 1, ii), 1:numel(rawRow), 'UniformOutput', false);
+end
+
+%-------------------------------------------------------------------------%
 function text = cellText(raw, rowIdx, colIdx)
     text = '';
-    if rowIdx > size(raw, 1) || colIdx > size(raw, 2)
+    if rowIdx > size(raw, 1) || colIdx < 1 || colIdx > size(raw, 2)
         return
     end
 
@@ -345,7 +425,7 @@ end
 %-------------------------------------------------------------------------%
 function value = cellNumber(raw, rowIdx, colIdx)
     value = NaN;
-    if rowIdx > size(raw, 1) || colIdx > size(raw, 2)
+    if rowIdx > size(raw, 1) || colIdx < 1 || colIdx > size(raw, 2)
         return
     end
 
@@ -360,7 +440,7 @@ end
 %-------------------------------------------------------------------------%
 function timestamp = cellDatetime(raw, rowIdx, colIdx)
     timestamp = NaT;
-    if rowIdx > size(raw, 1) || colIdx > size(raw, 2)
+    if rowIdx > size(raw, 1) || colIdx < 1 || colIdx > size(raw, 2)
         return
     end
 
