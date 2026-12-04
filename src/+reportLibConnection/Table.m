@@ -107,6 +107,28 @@ classdef (Abstract) Table
         end
 
         %-----------------------------------------------------------------%
+        function manualTable = ManualMeasurementByLocation(reportInfo, analyzedData)
+            % Medidas inseridas manualmente (auxApp.dockManualMeasurement) para 
+            % as estações da localidade de agrupamento, ordenadas por estação,
+            % sensor e data.
+            manualTable  = normalizeTable(reportInfo.Project.modules.MONITORINGPLAN.manualMeasurement);
+            manualTable.AverageType = repmat({'Espacial'}, height(manualTable), 1); % PENDENTE INCLUIR ESSE CAMPO
+            stationTable = analyzedData.InfoSet.stationTable;
+
+            if isempty(stationTable)
+                manualTable = manualTable([], :);
+                return
+            end
+
+            manualTable = manualTable(ismember(manualTable.Station, stationTable.("Estação")), :);
+            manualTable = sortrows(manualTable, {'Station', 'SensorId', 'Timestamp'});
+
+            function tbl = normalizeTable(tbl)
+                tbl.SensorId = cellfun(@(x, y) sprintf('%s (SIADS: %s)', x, y), tbl.Sensor, tbl.SIADS, 'UniformOutput', false);
+            end
+        end
+
+        %-----------------------------------------------------------------%
         % TABELAS PARA SHAREPOINT (SCARAB)
         %-----------------------------------------------------------------%
         function jsonFileContent = scarabJsonFile(projectData, context, correlationKey, executionMode, issueDetails, generalSettings, EMFieldObj, referenceTable)

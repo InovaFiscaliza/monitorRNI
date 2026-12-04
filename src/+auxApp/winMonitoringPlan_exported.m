@@ -382,7 +382,7 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
                 if ~isempty(manualRowIdxs)
                     columnIndex3 = find(ismember(app.UITable.Data.Properties.VariableNames, 'numberOfMeasures'));
 
-                    s4 = uistyle('Icon', 'barras.svg', 'IconAlignment', 'leftmargin');
+                    s4 = uistyle('Icon', 'network-signal-16px.svg', 'IconAlignment', 'leftmargin');
                     addStyle(app.UITable, s4, "cell", [manualRowIdxs, repmat(columnIndex3, numel(manualRowIdxs), 1)])
                 end
             end
@@ -1295,7 +1295,7 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
             app.ManualMeasurementButton.Enable = 'off';
             app.ManualMeasurementButton.Layout.Row = [1 3];
             app.ManualMeasurementButton.Layout.Column = 5;
-            app.ManualMeasurementButton.ImageSource = 'barras.svg';
+            app.ManualMeasurementButton.ImageSource = 'network-signal-16px.svg';
 
             % Create ToolbarSeparator2
             app.ToolbarSeparator2 = uiimage(app.Toolbar);

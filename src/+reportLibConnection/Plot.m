@@ -74,6 +74,18 @@ classdef (Abstract) Plot
                             geolimits(hAxes, hAxes.LatitudeLimits, hAxes.LongitudeLimits)
                             plot.draw.Points(hAxes, refPointsTable, 'Estações de referência PM-RNI', generalSettings)
 
+                        case 'ManualMeasurement'
+                            [manualStationTable, manualMeasTable] = reportLibConnection.Plot.ManualMeasurementData(reportInfo, analyzedData);
+                            if isempty(manualMeasTable)
+                                imgFileName = '';
+                                return
+                            end
+
+                            limits = plot.draw.StationsWithMeasures(hAxes, manualStationTable, manualMeasTable, analyzedData.InfoSet.distanceTHR, analyzedData.InfoSet.threshold, generalSettings);
+                            if ~isempty(limits)
+                                geolimits(hAxes, limits{1}, limits{2})
+                            end
+
                         case 'ChannelPower'
                             % ...                          
     
@@ -126,6 +138,34 @@ classdef (Abstract) Plot
             end
 
             delete(hContainer.Children)
+        end
+
+        %-----------------------------------------------------------------%
+        function [stationTable, measTable] = ManualMeasurementData(reportInfo, analyzedData)
+            % "stationTable": estações com medidas manuais (colunas "Station", 
+            % "Latitude" e "Longitude"). "measTable": as medidas ("Latitude", 
+            % "Longitude" e "FieldValue").
+            manualTable  = reportLibConnection.Table.ManualMeasurementByLocation(reportInfo, analyzedData);
+            refTable     = analyzedData.InfoSet.stationTable;
+
+            stationIds   = unique(double(manualTable.Station), 'stable');
+            stationTable = table( ...
+                stationIds, nan(numel(stationIds), 1), nan(numel(stationIds), 1), ...
+                'VariableNames', {'Station', 'Latitude', 'Longitude'} ...
+            );
+
+            for ii = 1:numel(stationIds)
+                refIdx = find(double(refTable.("Estação")) == stationIds(ii), 1);
+                if ~isempty(refIdx)
+                    stationTable.Latitude(ii)  = refTable.("Latitude")(refIdx);
+                    stationTable.Longitude(ii) = refTable.("Longitude")(refIdx);
+                end
+            end
+
+            measTable = table( ...
+                manualTable.Latitude, manualTable.Longitude, manualTable.FieldValue, ...
+                'VariableNames', {'Latitude', 'Longitude', 'FieldValue'} ...
+            );
         end
 
         %-----------------------------------------------------------------%

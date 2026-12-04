@@ -1,0 +1,643 @@
+[
+    {
+        "Type": "ItemN1",
+        "Recurrence": 0,
+        "Data": {
+            "Editable": "false",
+            "Text": "OBJETIVO",
+            "Variable": [],
+            "Component": [
+                {
+                    "Type": "ItemN2",
+                    "Data": {
+                        "Editable": "false",
+                        "Text": "Atendimento à demanda de fiscalização cadastrada no eFiscaliza sob a <b>Atividade de Inspeção nº %.0f</b>, relacionada à monitoração realizada na(s) localidade(s) <b>%s</b>.",
+                        "Variable": [
+                            "var_Issue",
+                            "var_LocationListGlobal"
+                        ]
+                    }
+                }
+            ]
+        }
+    },
+    {
+        "Type": "ItemN1",
+        "Recurrence": 0,
+        "Data": {
+            "Editable": "false",
+            "Text": "INTRODUÇÃO",
+            "Variable": [],
+            "Component": [
+                {
+                    "Type": "ItemN2",
+                    "Data": {
+                        "Editable": "false",
+                        "Text": "O Plano de Monitoração de Radiação Não Ionizante (PM-RNI), criado em 2018, visa avaliar a exposição humana a campos elétricos, magnéticos e eletromagnéticos na faixa de 8.3 kHz a 300 GHz. Para isso, realizam-se medições de campo elétrico com sondas isotrópicas no entorno de estações de telecomunicações, radiodifusão e outros locais que se enquadrem em pelo menos um dos seguintes critérios:",
+                        "Variable": []
+                    }
+                },
+                {
+                    "Type": "List",
+                    "Data": [
+                        {
+                            "Editable": "false",
+                            "Text": "Cumprir o disposto na Lei nº 11934/2009;",
+                            "Variable": []
+                        },
+                        {
+                            "Editable": "false",
+                            "Text": "Apresentar níveis iguais ou superiores a 14.0 V/m (50% do limite populacional mais restritivo, conforme a Recomendação UIT-T K.113), exigindo medições detalhadas com sondas portáteis;",
+                            "Variable": []
+                        },
+                        {
+                            "Editable": "false",
+                            "Text": "Responder a solicitações encaminhadas por autoridades do Poder Público, em qualquer esfera.",
+                            "Variable": []
+                        }
+                    ]
+                },
+                {
+                    "Type": "ItemN2",
+                    "Data": {
+                        "Editable": "false",
+                        "Text": "Neste ano de 2026, o PM-RNI foi formalizado por meio do <b>Processo nº 53500.108079/2025-16</b>.",
+                        "Variable": []
+                    }
+                }
+            ]
+        }
+    },
+    {
+        "Type": "ItemN1",
+        "Recurrence": 0,
+        "Data": {
+            "Editable": "false",
+            "Text": "METODOLOGIA",
+            "Variable": [],
+            "Component": [
+                {
+                    "Type": "ItemN2",
+                    "Data": {
+                        "Editable": "false",
+                        "Text": "Os dados coletados por sondas móveis (MonitEM, Narda, entre outros) são processados para identificar as medições correspondentes a cada ponto de interesse sob análise, gerando representações gráficas.",
+                        "Variable": []
+                    }
+                },
+                {
+                    "Type": "ItemN2",
+                    "Data": {
+                        "Editable": "false",
+                        "Text": "Na tabela apresentada a seguir consta o sumário da informação por localidade de agrupamento. Da análise desses dados, constata-se que das %.0f medições realizadas, %s delas apresentou nível acima do limiar de %.1f V/m.",
+                        "Variable": [
+                            "var_MeasurementsGlobal",
+                            "var_NumAboveTHRGlobal",
+                            "var_ThresholdGlobal"                            
+                        ]
+                    }
+                },
+                {
+                    "Type": "Table",
+                    "Data": {
+                        "Origin": "FunctionEvaluation",
+                        "Source": "tbl_FileByLocation",
+                        "Columns": [
+                            1,
+                            2,
+                            3,
+                            4,
+                            5,
+                            6,
+                            7,
+                            8
+                        ],
+                        "Caption": "Sumário da análise por localidade de agrupamento.",
+                        "Settings": [
+                            {
+                                "Editable": "false",
+                                "ColumnName": "#",
+                                "Precision": "%.0f",
+                                "Width": "50px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Localidade de agrupamento",
+                                "Precision": "%s",
+                                "Width": "auto"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Localidade(s) sob análise",
+                                "Precision": "%s",
+                                "Width": "auto"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Arquivo",
+                                "Precision": "%s",
+                                "Width": "auto"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Período de observação",
+                                "Precision": "%s",
+                                "Width": "220px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Qtd. medidas",
+                                "Precision": "%.0f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Qtd. medidas superior limiar",
+                                "Precision": "%.0f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Intervalo de valores medidos",
+                                "Precision": "%s",
+                                "Width": "90px"
+                            }
+                        ],
+                        "Intro": [],
+                        "Error": [],
+                        "LineBreak": 0
+                    }
+                },
+                {
+                    "Type": "Footnote",
+                    "Data": {
+                        "Editable": "false",
+                        "Text": "<span style=\"display: block; margin: 10px; margin-bottom: 20px; text-align: justify; word-break: break-all;\">Configurações:<br>&#x2022;&thinsp;Módulo \"PM-RNI\": %s<br>&#x2022;&thinsp;DataBinning: %s<br>&#x2022;&thinsp;Modelo do relatório: %s</span>",
+                        "Variable": [
+                            "cfg_Context",
+                            "cfg_DataBinning",
+                            "cfg_ReportTemplate"
+                        ]
+                    }
+                }
+            ]
+        }
+    },
+    {
+        "Type": "ItemN1",
+        "Recurrence": 1,
+        "Data": {
+            "Editable": "false",
+            "Text": "RESULTADOS",
+            "Variable": [],
+            "Component": [
+                {
+                    "Type": "ItemN2",
+                    "Data": {
+                        "Editable": "false",
+                        "Text": "#%.0f: <b>%s</b>",
+                        "Variable": [
+                            "var_Index",
+                            "var_Id"
+                        ]
+                    }
+                },
+                {
+                    "Type": "Paragraph",
+                    "Data": {
+                        "Editable": "false",
+                        "Text": "No período %s foram coletadas %.0f medidas de níveis de radiação não ionizante, aferidas na forma de campo elétrico (V/m), registradas em %.0f arquivo(s).",
+                        "Variable": [
+                            "var_ObservationTime",
+                            "var_Measures",
+                            "var_NumFiles"
+                        ]
+                    }
+                },
+                {
+                    "Type": "Table",
+                    "Data": {
+                        "Origin": "FunctionEvaluation",
+                        "Source": "tbl_SummaryByLocation",
+                        "Columns": [
+                            1,
+                            2,
+                            3,
+                            4,
+                            5,
+                            6,
+                            7,
+                            8,
+                            9
+                        ],
+                        "Caption": "Registro de informações por arquivo.",
+                        "Settings": [
+                            {
+                                "Editable": "false",
+                                "ColumnName": "#",
+                                "Precision": "%s",
+                                "Width": "50px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Arquivo",
+                                "Precision": "%s",
+                                "Width": "auto"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Sensor",
+                                "Precision": "%s",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Metadados",
+                                "Precision": "%s",
+                                "Width": "auto"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Região",
+                                "Precision": "%s",
+                                "Width": "auto"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Período de observação",
+                                "Precision": "%s",
+                                "Width": "220px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Qtd. medidas",
+                                "Precision": "%.0f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Qtd. medidas superior limiar",
+                                "Precision": "%.0f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Intervalo de valores medidos",
+                                "Precision": "%s",
+                                "Width": "90px"
+                            }
+                        ],
+                        "Intro": [],
+                        "Error": [],
+                        "LineBreak": 1
+                    }
+                },
+                {
+                    "Type": "Table",
+                    "Data": {
+                        "Origin": "FunctionEvaluation",
+                        "Source": "tbl_AboveTHR",
+                        "Columns": [
+                            1,
+                            2,
+                            3,
+                            4
+                        ],
+                        "Caption": "Sumário dos pontos que apresentaram níveis superiores ao limiar.",
+                        "Settings": [
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Latitude",
+                                "Precision": "%.6f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Longitude",
+                                "Precision": "%.6f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Campo elétrico sumarizado (V/m)",
+                                "Precision": "%.1f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Qtd. medidas superior limiar",
+                                "Precision": "%.0f",
+                                "Width": "auto"
+                            }
+                        ],
+                        "Intro": "{\"Type\":\"Paragraph\",\"Text\":\"Aplicou-se a técnica de <i>data binning</i> aos pontos que apresentaram níveis superiores ao limiar, agrupando-os em quadrículas e, posteriormente, sumarizando as suas medições por função estatística.\"}",
+                        "Error": [],
+                        "LineBreak": 1
+                    }
+                },
+                {
+                    "Type": "Paragraph",
+                    "Data": {
+                        "Editable": "false",
+                        "Text": "Apresenta-se, a seguir, recorte do conteúdo textual do(s) arquivo(s), além de representação gráfica que inclui tanto as medições quanto os pontos de interesse sob análise.",
+                        "Variable": []
+                    }
+                },
+                {
+                    "Type": "Paragraph",
+                    "Data": {
+                        "Editable": "false",
+                        "Text": "<span style=\"display: block; line-height: 12px; font-size:11px;\">%s</span>",
+                        "Variable": [
+                            "var_Content"
+                        ]
+                    }
+                },
+                {
+                  "Type": "Image",
+                  "Data": {
+                    "Origin": "FunctionEvaluation",
+                    "Source": "img_Plot",
+                    "Name": "DriveTest",
+                    "Layout": "1",
+                    "Caption": "Representação gráfica.",
+                    "Settings": {
+                      "Width": "90%",
+                      "Height": "auto"
+                    },
+                    "LineBreak": 0,
+                    "Intro": [],
+                    "Error": []
+                  }
+                },
+                {
+                    "Type": "Table",
+                    "Data": {
+                        "Origin": "FunctionEvaluation",
+                        "Source": "tbl_StationsByLocation+on+table",
+                        "Columns": [
+                            "Location",
+                            "Estação",
+                            "Latitude",
+                            "Longitude",
+                            "numberOfMeasures",
+                            "numberOfRiskMeasures",
+                            "minDistanceForMeasure",
+                            "minFieldValue",
+                            "meanFieldValue",
+                            "maxFieldValue",
+                            "maxFieldLatitude",
+                            "maxFieldLongitude",
+                            "Observações"
+                        ],
+                        "Caption": "Pontos de interesse sob análise com medições no entorno.",
+                        "Settings": [
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Localidade",
+                                "Precision": "%s",
+                                "Width": "auto"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Estação",
+                                "Precision": "%.0f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Latitude",
+                                "Precision": "%.6f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Longitude",
+                                "Precision": "%.6f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Qtd. medidas",
+                                "Precision": "%.0f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Qtd. medidas superior limiar",
+                                "Precision": "%.0f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Distância mínima medição (km)",
+                                "Precision": "%.3f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Campo elétrico mínimo (V/m)",
+                                "Precision": "%.3f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Campo elétrico médio (V/m)",
+                                "Precision": "%.3f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Campo elétrico máximo (V/m)",
+                                "Precision": "%.3f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Ponto máximo<br>(Latitude)",
+                                "Precision": "%.6f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Ponto máximo<br>(Longitude)",
+                                "Precision": "%.6f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Observações",
+                                "Precision": "%s",
+                                "Width": "auto"
+                            }
+                        ],
+                        "Intro": "{\"Type\":\"Paragraph\",\"Text\":\"Ao comparar as medições com a tabela de referência do PM-RNI, observa-se que foram realizadas medições no entorno dos seguintes pontos de interesse.\"}",
+                        "Error": "{\"Type\":\"Paragraph\",\"Text\":\"Ao comparar as medições com a tabela de referência do PM-RNI, observa-se que não foram realizadas medições no entorno de NENHUM dos pontos de interesse sob análise.\"}",
+                        "LineBreak": 1
+                    }
+                },
+                {
+                    "Type": "Table",
+                    "Data": {
+                        "Origin": "FunctionEvaluation",
+                        "Source": "tbl_StationsByLocation+off+table",
+                        "Columns": [
+                            "Location",
+                            "Estação",
+                            "Latitude",
+                            "Longitude",
+                            "minDistanceForMeasure",
+                            "Justificativa",
+                            "Observações"
+                        ],
+                        "Caption": "Pontos de interesse sob análise sem medições no entorno.",
+                        "Settings": [
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Localidade",
+                                "Precision": "%s",
+                                "Width": "auto"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Estação",
+                                "Precision": "%.0f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Latitude",
+                                "Precision": "%.6f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Longitude",
+                                "Precision": "%.6f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Distância mínima medição (km)",
+                                "Precision": "%.3f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Justificativa",
+                                "Precision": "%s",
+                                "Width": "auto"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Observações",
+                                "Precision": "%s",
+                                "Width": "auto"
+                            }
+                        ],
+                        "Intro": "{\"Type\":\"Paragraph\",\"Text\":\"A seguir, apresenta-se a relação de pontos de interesse que, embora constem na tabela de referência do PM-RNI, não foram efetivamente avaliados.\"}",
+                        "Error": [],
+                        "LineBreak": 1
+                    }
+                },
+                {
+                    "Type": "Table",
+                    "Data": {
+                        "Origin": "FunctionEvaluation",
+                        "Source": "tbl_ManualMeasurementByLocation",
+                        "Columns": [
+                            "Station",
+                            "Timestamp",
+                            "Latitude",
+                            "Longitude",
+                            "AverageType",
+                            "FieldValue",
+                            "SensorId"
+                        ],
+                        "Caption": "Medidas inseridas manualmente no entorno das estações da localidade de agrupamento.",
+                        "Settings": [
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Estação",
+                                "Precision": "%.0f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Instante",
+                                "Precision": "%s",
+                                "Width": "220px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Latitude",
+                                "Precision": "%.6f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Longitude",
+                                "Precision": "%.6f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Tipo de média",
+                                "Precision": "%s",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Campo elétrico médio (V/m)",
+                                "Precision": "%.3f",
+                                "Width": "90px"
+                            },
+                            {
+                                "Editable": "false",
+                                "ColumnName": "Sensor",
+                                "Precision": "%s",
+                                "Width": "auto"
+                            }
+                        ],
+                        "Intro": "{\"Type\":\"Paragraph\",\"Text\":\"Adicionalmente, foram efetuadas medições fixas no entorno das estações, cujos resultados são apresentados na tabela abaixo.\"}",
+                        "Error": [],
+                        "LineBreak": 1
+                    }
+                },
+                {
+                    "Type": "Image",
+                    "Data": {
+                        "Origin": "FunctionEvaluation",
+                        "Source": "img_Plot",
+                        "Name": "ManualMeasurement",
+                        "Layout": "1",
+                        "Caption": "Disposição georreferenciada das estações e dos respectivos locais de medição.",
+                        "Settings": {
+                            "Width": "75%",
+                            "Height": "auto"
+                        },
+                        "LineBreak": 0,
+                        "Intro": "{\"Type\":\"Paragraph\",\"Text\":\"Apresenta-se, também, uma imagem com a disposição georreferenciada das estações e dos respectivos locais de medição.\"}",
+                        "Error": []
+                    }
+                }
+            ]
+        }
+    },
+    {
+        "Type": "ItemN1",
+        "Recurrence": 0,
+        "Data": {
+            "Editable": "false",
+            "Text": "CONCLUSÃO",
+            "Variable": [],
+            "Component": {
+                "Type": "ItemN2",
+                "Data": {
+                    "Editable": "false",
+                    "Text": "Ante o exposto, conclui-se este relatório de atividades.",
+                    "Variable": []
+                }
+            }
+        }
+    }
+]
