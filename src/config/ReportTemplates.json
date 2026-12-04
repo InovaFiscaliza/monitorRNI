@@ -1,13 +1,35 @@
 [
     {
-        "Name": "PM-RNI (Relatório de Atividades)",
-        "File": "PM-RNI.json",
+        "Name": "PM-RNI • Etapa 1",
+        "File": "PM-RNI (Etapa 1).json",
         "Module": "MONITORINGPLAN",
         "DocumentType": "Relatório de Atividades",
         "Description": "Relatório de medições de níveis de radiação não ionizante realizadas no âmbito do Plano de Monitoração de Radiação Não Ionizante (PM-RNI)",
         "Author": "Eric Magalhães Delgado",
         "Version": "1.00",
         "Release": "22/09/2025",
+        "UserData": ""
+    },
+    {
+        "Name": "PM-RNI • Etapa 2",
+        "File": "PM-RNI (Etapa 2).json",
+        "Module": "MONITORINGPLAN",
+        "DocumentType": "Relatório de Atividades",
+        "Description": "Relatório de medições de níveis de radiação não ionizante realizadas no âmbito do Plano de Monitoração de Radiação Não Ionizante (PM-RNI)",
+        "Author": "Eric Magalhães Delgado",
+        "Version": "1.00",
+        "Release": "04/12/2026",
+        "UserData": ""
+    },
+    {
+        "Name": "PM-RNI • Etapas 1 e 2",
+        "File": "PM-RNI (Etapas 1 e 2).json",
+        "Module": "MONITORINGPLAN",
+        "DocumentType": "Relatório de Atividades",
+        "Description": "Relatório de medições de níveis de radiação não ionizante realizadas no âmbito do Plano de Monitoração de Radiação Não Ionizante (PM-RNI)",
+        "Author": "Eric Magalhães Delgado",
+        "Version": "1.00",
+        "Release": "04/12/2026",
         "UserData": ""
     },
     {

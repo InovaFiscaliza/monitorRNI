@@ -147,8 +147,8 @@ classdef (Abstract) ManualMeasurementFile
                     'B3', 'ATIVIDADE DE INSPEÇÃO:', issueText
                     'D3', 'SEI:', seiText
                     'F3', 'UD:', unitText
-                    'B4', 'ESTAÇÃO:', num2str(manualTable.Station(1))
-                    'B5', 'SERVIÇO:', manualTable.Service{1}
+                    'B4', 'ESTAÇÃO:', strjoin(string(unique(manualTable.Station)), ', ')
+                    'B5', 'SERVIÇO:', strjoin(upper(unique(manualTable.Service)), ', ')
                     'B6', 'MEDIDOR UTILIZADO:',  sprintf('%s (SIADS: %s)', info.Sensor{1}, info.SIADS{1})
                 };
 
