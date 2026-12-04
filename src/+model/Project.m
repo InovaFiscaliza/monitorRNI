@@ -79,11 +79,15 @@ classdef Project < model.ProjectCommon
             if ~isempty(obj.name)
                 currentPrjHash = model.ProjectBase.computeProjectHash(obj.name, obj.file, obj.modules, obj.issueDetails, obj.entityDetails, EMFieldObj);
                 updateNeeded   = ~isequal(obj.hash, currentPrjHash);
+
+            else
+                % Medidas manuais registradas sem que o projeto tenha sido salvo.
+                updateNeeded = ~isempty(obj.modules.MONITORINGPLAN.manualMeasurement);
             end
         end
 
         %-----------------------------------------------------------------%
-        function save(obj, context, prjName, prjFile, outputFileCompressionMode, EMFieldObj)
+        function save(obj, context, prjName, prjFile, outputFileCompressionMode, EMFieldObj, reportLocations)
             arguments
                 obj
                 context (1,:) char {mustBeMember(context, {'MONITORINGPLAN', 'EXTERNALREQUEST'})}
@@ -91,6 +95,7 @@ classdef Project < model.ProjectCommon
                 prjFile
                 outputFileCompressionMode
                 EMFieldObj
+                reportLocations cell = {}
             end
 
             source    = class.Constants.appName;
@@ -98,11 +103,25 @@ classdef Project < model.ProjectCommon
             version   = 1;
             userData  = [];
 
-            prjHash   = model.ProjectBase.computeProjectHash(prjName, prjFile, obj.modules, obj.issueDetails, obj.entityDetails, EMFieldObj);
+            % Apenas os dados das localidades selecionadas para o relatório são 
+            % exportados: arquivos de medição (todos os contextos) e, no contexto 
+            % "MONITORINGPLAN", também as anotações das estações e as medidas manuais.
+            % O hash considera o que de fato é salvo, de modo que dados não 
+            % exportados sejam sinalizados como alteração pendente.
+            prjModules = obj.modules;
+            EMFieldObj = EMFieldObj(ismember({EMFieldObj.Location}, reportLocations));
+
+            if strcmp(context, 'MONITORINGPLAN')
+                stationTable = prjModules.MONITORINGPLAN.stationTable;
+                prjModules.MONITORINGPLAN.annotationTable    = model.ProjectBase.filterAnnotation(prjModules.MONITORINGPLAN.annotationTable, stationTable, reportLocations);
+                prjModules.MONITORINGPLAN.manualMeasurement  = model.ProjectBase.filterManualMeasurement(prjModules.MONITORINGPLAN.manualMeasurement, stationTable, reportLocations);
+            end
+
+            prjHash   = model.ProjectBase.computeProjectHash(prjName, prjFile, prjModules, obj.issueDetails, obj.entityDetails, EMFieldObj);
             variables = struct( ...
                 'name',    prjName, ...
                 'hash',    prjHash, ...
-                'modules', obj.modules, ...
+                'modules', prjModules, ...
                 'issueDetails', obj.issueDetails, ...
                 'entityDetails', obj.entityDetails, ...
                 'EMFieldObj', EMFieldObj ...
@@ -193,7 +212,15 @@ classdef Project < model.ProjectCommon
                             end
 
                             obj.modules.(context).annotationTable = prjData.variables.modules.(context).annotationTable;
-    
+
+                            if isfield(prjData.variables.modules.(context), 'reportLocations')
+                                obj.modules.(context).reportLocations = prjData.variables.modules.(context).reportLocations;
+                            end
+
+                            if isfield(prjData.variables.modules.(context), 'manualMeasurement')
+                                obj.modules.(context).manualMeasurement = prjData.variables.modules.(context).manualMeasurement;
+                            end
+
                             obj.modules.(context).uploadedFiles = [prjData.variables.modules.(context).uploadedFiles, obj.modules.(context).uploadedFiles];
                             [~, uniqueUploadedFilesIndexes] = unique({obj.modules.(context).uploadedFiles.hash});
                             obj.modules.(context).uploadedFiles = obj.modules.(context).uploadedFiles(uniqueUploadedFilesIndexes);
@@ -294,6 +321,38 @@ classdef Project < model.ProjectCommon
                     manualEditionRowIndexes   = find(addedObservationLogical | editedLocationLogical);
                     riskMeasurementsIndexes   = find(currentPointsTable.numberOfRiskMeasures > 0);
             end
+        end
+
+        %-----------------------------------------------------------------%
+        % ## MANUAL MEASUREMENTS ##
+        %-----------------------------------------------------------------%
+        function addManualMeasurement(obj, newMeasurements)
+            % As medidas de um mesmo conjunto (estação+sensor) substituem as 
+            % registradas anteriormente, evitando duplicidade quando o usuário
+            % salva novamente os dados de uma mesma estação. Medidas idênticas 
+            % (mesmo "Hash") são descartadas.
+            currentTable = obj.modules.MONITORINGPLAN.manualMeasurement;
+
+            if ~isempty(currentTable)
+                currentKeys = strcat(string(currentTable.Station), '|', string(currentTable.SIADS), '|', string(currentTable.SerialNumber));
+                newKeys     = unique(strcat(string(newMeasurements.Station), '|', string(newMeasurements.SIADS), '|', string(newMeasurements.SerialNumber)));
+                currentTable(ismember(currentKeys, newKeys), :) = [];
+            end
+
+            manualTable = sortrows([currentTable; newMeasurements], {'Station', 'SIADS', 'SerialNumber', 'Timestamp'});
+            [~, uniqueIdxs] = unique(manualTable.Hash, 'stable');
+
+            obj.modules.MONITORINGPLAN.manualMeasurement = manualTable(uniqueIdxs, :);
+        end
+
+        %-----------------------------------------------------------------%
+        function removeManualMeasurement(obj, station, siads, serialNumber)
+            currentTable = obj.modules.MONITORINGPLAN.manualMeasurement;
+            isRemoved    = currentTable.Station == station & ...
+                           string(currentTable.SIADS) == string(siads) & ...
+                           string(currentTable.SerialNumber) == string(serialNumber);
+
+            obj.modules.MONITORINGPLAN.manualMeasurement(isRemoved, :) = [];
         end
 
         %-----------------------------------------------------------------%
@@ -581,6 +640,10 @@ classdef Project < model.ProjectCommon
                     for ii = 1:numel(contextList)
                         context = contextList{ii};
                         obj.modules.(context).ui.selectedGroup = '';
+
+                        % Localidades de agrupamento que compõem o relatório (marcadas em
+                        % auxApp.dockReportLib). Inicia vazia (nenhuma localidade marcada).
+                        obj.modules.(context).reportLocations = {};
                         
                         obj.modules.(context).analysis = struct( ...
                             'maxMeasurementDistanceKm', [], ...
@@ -595,6 +658,8 @@ classdef Project < model.ProjectCommon
                                 obj.modules.MONITORINGPLAN.stationTable_I  = [];
                                 obj.modules.MONITORINGPLAN.referenceData   = struct('years', [], 'locations', {{}}, 'states', {{}});
                                 obj.modules.MONITORINGPLAN.ui.groupMapping = struct('hash', {}, 'auto', {}, 'manual', {});
+                                obj.modules.MONITORINGPLAN.manualMeasurement = model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT');
+                                
                             case 'EXTERNALREQUEST'
                                 obj.modules.EXTERNALREQUEST.pointsTable    = [];
                                 obj.modules.EXTERNALREQUEST.pointsTable_I  = [];
@@ -648,6 +713,7 @@ classdef Project < model.ProjectCommon
                             case 'MONITORINGPLAN'
                                 stationTable_I = obj.modules.MONITORINGPLAN.stationTable_I;
                                 referenceData  = obj.modules.MONITORINGPLAN.referenceData;
+                                manualMeasurement = obj.modules.MONITORINGPLAN.manualMeasurement;
                             case 'EXTERNALREQUEST'
                                 pointsTable_I  = obj.modules.EXTERNALREQUEST.pointsTable_I;
                         end
@@ -663,6 +729,7 @@ classdef Project < model.ProjectCommon
                                 obj.modules.MONITORINGPLAN.stationTable    = stationTable_I;
                                 obj.modules.MONITORINGPLAN.stationTable_I  = stationTable_I;
                                 obj.modules.MONITORINGPLAN.referenceData   = referenceData;
+                                obj.modules.MONITORINGPLAN.manualMeasurement = manualMeasurement;
                             case 'EXTERNALREQUEST'
                                 obj.modules.EXTERNALREQUEST.pointsTable    = pointsTable_I;
                                 obj.modules.EXTERNALREQUEST.pointsTable_I  = pointsTable_I;

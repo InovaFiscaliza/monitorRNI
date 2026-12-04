@@ -42,10 +42,10 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
         UploadFinalFile            matlab.ui.control.Image
         GenerateReport             matlab.ui.control.Image
         OpenPopupProject           matlab.ui.control.Image
-        PeakLabelButton            matlab.ui.control.Label
-        PeakIconButton             matlab.ui.control.Image
         ToolbarSeparator2          matlab.ui.control.Image
         ExportFilesButton          matlab.ui.control.Image
+        PeakLabelButton            matlab.ui.control.Label
+        PeakIconButton             matlab.ui.control.Image
         ToolbarSeparator1          matlab.ui.control.Image
         PlotTableLayoutButton      matlab.ui.control.Image
         LeftPanelVisibilityButton  matlab.ui.control.Image
@@ -113,12 +113,16 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                                 buildFileLocationTree(app)
 
                                 if ~isempty(app.measData)
+                                    if ~ismember(eventName, {'onFileListUnmerged', 'onFileListMerged'})
+                                        updateAnalysis(app.projectData, app.measData, app.mainApp.General, eventName, app.Context);
+                                    end
+
                                     refreshAnalysis(app)
                                 end
 
                             % auxApp.winConfig >> winMonitorRNI >> auxApp.winExternalRequest
                             case 'onAnalysisParameterChanged'
-                                app.UITable.ColumnName{4} = sprintf('Qtd.|>%.0fV/m', app.mainApp.General.context.EXTERNALREQUEST.electricFieldStrengthThreshold);
+                                app.UITable.ColumnName{4} = sprintf('QTD.|>%.0fV/m', app.mainApp.General.context.EXTERNALREQUEST.electricFieldStrengthThreshold);
                                 updateAnalysis(app.projectData, app.measData, app.mainApp.General, eventName, app.Context);
                                 refreshAnalysis(app)
 
@@ -144,6 +148,10 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                             % auxApp.dockReportLib >> winMonitorRNI >> auxApp.winExternalRequest
                             case {'onReportGenerate', 'onFinalReportFileChanged'}
                                 updateToolbar(app)
+
+                            % auxApp.dockReportLib >> winMonitorRNI >> auxApp.winExternalRequest
+                            case 'onReportLocationsChanged'
+                                updateLocationTreeMarks(app)
 
                             case 'onFetchIssueDetails'
                                 system   = varargin{1};
@@ -377,20 +385,37 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
         end
 
         %-----------------------------------------------------------------%
+        function updateLocationTreeMarks(app)
+            % Localidades que compõem o relatório (marcadas em auxApp.dockReportLib) 
+            % são identificadas com um símbolo verde. O nome da localidade é 
+            % preservado em "NodeData".
+            reportLocations = app.projectData.modules.EXTERNALREQUEST.reportLocations;
+            for treeNode = app.TreeFileLocations.Children'
+                treeNode.Text = treeNode.NodeData;
+                if ismember(treeNode.NodeData, reportLocations)
+                    treeNode.Text = [treeNode.NodeData ' 🟢'];
+                end
+            end
+        end
+
+        %-----------------------------------------------------------------%
         function buildFileLocationTree(app)
             if ~isempty(app.TreeFileLocations.Children)
                 delete(app.TreeFileLocations.Children)
             end
 
             locationGroups = unique({app.measData.Location});
+            app.projectData.modules.EXTERNALREQUEST.reportLocations = app.projectData.modules.EXTERNALREQUEST.reportLocations(ismember(app.projectData.modules.EXTERNALREQUEST.reportLocations, locationGroups));
             selectedNodes = [];
             for ii = 1:numel(locationGroups)
-                treeNode = uitreenode(app.TreeFileLocations, 'Text', locationGroups{ii});
+                treeNode = uitreenode(app.TreeFileLocations, 'Text', locationGroups{ii}, 'NodeData', locationGroups{ii});
 
                 if strcmp(locationGroups{ii}, app.projectData.modules.EXTERNALREQUEST.ui.selectedGroup)
                     selectedNodes = [selectedNodes; treeNode];
                 end
             end
+
+            updateLocationTreeMarks(app)
 
             measDataNonEmpty = ~isempty(app.measData);
             if measDataNonEmpty
@@ -418,7 +443,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             end
 
             for ii = 1:height(app.projectData.modules.EXTERNALREQUEST.pointsTable)
-                pointId = strsplit(app.projectData.modules.EXTERNALREQUEST.pointsTable.ID{ii} , ' @ '); 
+                pointId = strsplit(app.projectData.modules.EXTERNALREQUEST.pointsTable.ID{ii} , ' @ ');
                 description = app.projectData.modules.EXTERNALREQUEST.pointsTable.Description{ii};
                 nodeText = sprintf('<br><b>%s</b><br><font style="color: gray; font-size: 10px;">%s<br>"%s"</font><br><br>', pointId{1}, pointId{2}, description);
 
@@ -519,12 +544,17 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
         %-----------------------------------------------------------------%
         function [idxFile, selectedFileLocations] = getFileIndexes(app)
             if ~isempty(app.TreeFileLocations.SelectedNodes)
-                selectedFileLocations = {app.TreeFileLocations.SelectedNodes.Text};
+                selectedFileLocations = {app.TreeFileLocations.SelectedNodes.NodeData};
                 idxFile = find(ismember({app.measData.Location}, selectedFileLocations));
             else
                 selectedFileLocations = {};
                 idxFile = [];
             end
+        end
+
+        %-----------------------------------------------------------------%
+        function idxFile = getReportFileIndexes(app)
+            idxFile = find(ismember({app.measData.Location}, app.projectData.modules.EXTERNALREQUEST.reportLocations));
         end
 
 
@@ -537,7 +567,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                 if ~isempty(eventData)
                     eventData.uuid = eventName;
                     eventData.context = app.Context;
-                    
+
                     if ~isempty(varargin)
                         eventData.varargin = varargin;
                     end
@@ -603,7 +633,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
         % Image clicked function: AxesRegionZoomButton, 
         % ...and 1 other component
         function onAxesToolbarZoomControlButtonClicked(app, event)
-            
+
             switch event.Source
                 case app.AxesRestoreViewButton
                     geolimits(app.UIAxes1, app.restoreView(1).xLim, app.restoreView(1).yLim)
@@ -637,7 +667,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
         % Value changed function: AxesBasemap
         function onAxesToolbarBasemapValueChanged(app, event)
-            
+
             app.UIAxes1.Basemap = app.AxesBasemap.Value;
 
             switch app.AxesBasemap.Value
@@ -652,7 +682,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
         % Image clicked function: LeftPanelVisibilityButton, 
         % ...and 2 other components
         function onToolbarInteractionButtonClicked(app, event)
-            
+
             switch event.Source
                 case app.LeftPanelVisibilityButton
                     app.LeftPanelVisibilityButton.UserData.status = ~app.LeftPanelVisibilityButton.UserData.status;
@@ -696,39 +726,34 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
         function onToolbarTableResultsExportButtonClicked(app, event)
             
             context = app.Context;
-            fileIdxs = getFileIndexes(app);
+            fileIdxs = getReportFileIndexes(app);
 
-            if ~isempty(fileIdxs)
-                % <VALIDAÇÕES>
-                if numel(fileIdxs) < numel(app.measData)
-                    initialQuestion  = 'Deseja exportar arquivos de análise preliminar (.xlsx / .kml) que contemplem informações de TODAS as localidades de agrupamento, ou apenas da SELECIONADA?';
-                    initialSelection = ui.Dialog(app.UIFigure, 'uiconfirm', initialQuestion, {'Todas', 'Selecionada', 'Cancelar'}, 1, 3);
+            % <VALIDAÇÕES>
+            if isempty(fileIdxs)
+                ui.Dialog(app.UIFigure, 'warning', 'Nenhuma localidade de agrupamento está marcada para inclusão no relatório. Marque ao menos uma em "Gerenciamento do projeto".');
+                return
+            end
 
-                    switch initialSelection
-                        case 'Cancelar'
-                            return
-                        case 'Todas'
-                            fileIdxs = 1:numel(app.measData);
-                    end
+            invalidRowIndexes = validateAuditorClassification(app.projectData, context, app.mainApp.General);
+            
+            if ~isempty(invalidRowIndexes)
+                msgWarning = [ ...
+                    'Há registro de pontos críticos localizados na(s) localidade(s) sob análise para os quais ' ...
+                    'não foram identificadas medidas no entorno. Nesse caso específico, deve-se preencher '     ...
+                    'o campo "Justificativa" e anotar os registros, caso aplicável.<br><br>Deseja ignorar '     ...
+                    'esse alerta, exportando PRÉVIA da análise?' ...
+                ];
+                userSelection = ui.Dialog(app.UIFigure, 'uiconfirm', msgWarning, {'Sim', 'Não'}, 2, 2);
+                if userSelection == "Não"
+                    return
                 end
+            end
+            % </VALIDAÇÕES>
 
-                invalidRowIndexes = validateAuditorClassification(app.projectData, context, app.mainApp.General);
-                
-                if ~isempty(invalidRowIndexes)
-                    msgWarning = [ ...
-                        'Há registro de pontos críticos localizados na(s) localidade(s) sob análise para os quais ' ...
-                        'não foram identificadas medidas no entorno. Nesse caso específico, deve-se preencher '     ...
-                        'o campo "Justificativa" e anotar os registros, caso aplicável.<br><br>Deseja ignorar '     ...
-                        'esse alerta, exportando PRÉVIA da análise?' ...
-                    ];
-                    userSelection = ui.Dialog(app.UIFigure, 'uiconfirm', msgWarning, {'Sim', 'Não'}, 2, 2);
-                    if userSelection == "Não"
-                        return
-                    end
-                end
-                % </VALIDAÇÕES>
-    
-                % <PROCESSO>
+            % <PROCESSO>
+            d = [];
+
+            try
                 % (a) Solicita ao usuário nome do arquivo de saída...
                 appName       = class.Constants.appName;
                 nameFormatMap = {'*.zip', [appName, ' (*.zip)']};                
@@ -747,7 +772,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                 %     de agrupamento).
                 measTableGlobal = buildMeasurementTable(app.measData(fileIdxs));
                 pointsTable = app.projectData.modules.(context).pointsTable;
-
+    
                 % (c) Arquivo no formato .XLSX
                 fileName_XLSX = fullfile(app.mainApp.General.fileFolder.tempPath, 'Demanda externa (Preview).xlsx');
                 [status, msgError] = model.ProjectBase.exportAnalysisPreview(app.Context, pointsTable, app.mainApp.General, timetable2table(measTableGlobal), fileName_XLSX, app.mainApp.General.context.EXTERNALREQUEST.exportOptions.xlsx);
@@ -758,24 +783,24 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                 end
         
                 % (d) Arquivos no formato .KML: "Measures" e "Route" 
-                if app.mainApp.General.context.EXTERNALREQUEST.exportOptions.kml
+                if app.mainApp.General.context.(context).exportOptions.kml
                     d.Message = textFormatGUI.HTMLParagraph('Em andamento a criação dos arquivos de medidas e rotas no formato ".kml".');
-
+    
                     groupLocations = unique({app.measData(fileIdxs).Location});
-
+    
                     for ii = 1:numel(groupLocations)
                         groupLocation = groupLocations{ii};
-                        [~, groupLocationIndex] = ismember(groupLocation, {app.TreeFileLocations.Children.Text});
-
+                        [~, groupLocationIndex] = ismember(groupLocation, {app.TreeFileLocations.Children.NodeData});
+    
                         if ~isequal(app.TreeFileLocations.SelectedNodes, app.TreeFileLocations.Children(groupLocationIndex))
                             app.TreeFileLocations.SelectedNodes = app.TreeFileLocations.Children(groupLocationIndex);
                             onFileLocationsSelectionChanged(app, struct('SelectedNodes', app.TreeFileLocations.Children(groupLocationIndex)))
                         end
-
-                        groupLocationText      = replace(app.TreeFileLocations.SelectedNodes.Text, '/', '-');
+    
+                        groupLocationText      = replace(app.TreeFileLocations.SelectedNodes.NodeData, '/', '-');
                         groupLocationIndexes   = getFileIndexes(app);
                         groupLocationMeasTable = timetable2table(buildMeasurementTable(app.measData(groupLocationIndexes)));
-
+    
                         % MEDIDAS
                         hMeasPlot = findobj(app.UIAxes1.Children, 'Tag', 'Measures');
                         KML1File  = fullfile(app.mainApp.General.fileFolder.tempPath, sprintf('%s (Measures).kml', groupLocationText));
@@ -785,7 +810,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                         else
                             errorFiles{end+1} = msgError1;
                         end
-
+    
                         % ROTA
                         KML2File = fullfile(app.mainApp.General.fileFolder.tempPath, sprintf('%s (Route).kml', groupLocationText));
                         [status2, msgError2] = RF.KML.generateKML(KML2File, 'route', groupLocationMeasTable);
@@ -796,7 +821,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                         end
                     end
                 end
-
+    
                 % (e) Arquivo no formato .ZIP
                 if ~isempty(savedFiles)
                     zip(fileZIP, savedFiles)
@@ -810,8 +835,11 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                     ui.Dialog(app.UIFigure, 'error', strjoin(errorFiles, '\n'));
                 end
 
-                delete(d)
+            catch ME
+                ui.Dialog(app.UIFigure, 'error', getReport(ME));
             end
+
+            delete(d)
 
         end
 
@@ -826,7 +854,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
         function onToolbarGenerateReportButtonClicked(app, event)
             
             context = app.Context;
-            fileIdxs = getFileIndexes(app);
+            fileIdxs = getReportFileIndexes(app);
             
             issue = app.projectData.modules.(context).ui.issue;
             reportVersion = app.projectData.modules.(context).ui.reportVersion;
@@ -837,16 +865,9 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             end
 
             % <VALIDAÇÕES>
-            if numel(fileIdxs) < numel(app.measData)
-                initialQuestion  = 'Deseja gerar relatório que contemple informações de TODAS as localidades de agrupamento, ou apenas da SELECIONADA?';
-                initialSelection = ui.Dialog(app.UIFigure, 'uiconfirm', initialQuestion, {'Todas', 'Selecionada', 'Cancelar'}, 1, 3);
-
-                switch initialSelection
-                    case 'Cancelar'
-                        return
-                    case 'Todas'
-                        fileIdxs = 1:numel(app.measData);
-                end
+            if isempty(fileIdxs)
+                ui.Dialog(app.UIFigure, 'warning', 'Nenhuma localidade de agrupamento está marcada para inclusão no relatório. Marque ao menos uma em "Gerenciamento do projeto".');
+                return
             end
 
             msgWarning = {};
@@ -949,7 +970,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                 return
             end
 
-            selectedMeasData  = app.measData(getFileIndexes(app));
+            selectedMeasData  = app.measData(getReportFileIndexes(app));
             storedReportHash  = app.projectData.modules.(context).generatedFiles.id;
             currentReportHash = model.ProjectBase.computeReportAnalysisResultsHash(app.projectData.modules, context, selectedMeasData);
 
@@ -1099,13 +1120,13 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
         % Value changed function: NewPointType
         function onNewPointTypeValueChanged(app, event)
-            
+
             switch app.NewPointType.Value
                 case 'Estação'
                     set([app.NewPointStationLabel, app.NewPointStation], 'Visible', 'on')
                     set([app.NewPointLatitude, app.NewPointLongitude],  'Value', [], 'Enable', 'off')
                     app.NewPointType.Layout.Column = 1;
-                    
+
                     focus(app.NewPointStation)
 
                 otherwise
@@ -1120,12 +1141,28 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
         % Value changed function: NewPointStation
         function onNewPointStationValueChanged(app, event)
             
-            rfDataHubIdx = find(app.mainApp.rfDataHub.Station == app.NewPointStation.Value, 1);
+            rfDataHubIdx = [];
+            lat = [];
+            lng = [];
+
+            if ~isempty(app.NewPointStation.Value) && app.NewPointStation.Value > 0
+                rfDataHubIdx = find(app.mainApp.rfDataHub.Station == app.NewPointStation.Value, 1);
+
+                if ~isempty(rfDataHubIdx)
+                    lat = round(app.mainApp.rfDataHub.Latitude(rfDataHubIdx),  6);
+                    lng = round(app.mainApp.rfDataHub.Longitude(rfDataHubIdx), 6);
+
+                else
+                    rfDataHubIdx = find(app.projectData.modules.MONITORINGPLAN.stationTable.("Estação") == app.NewPointStation.Value, 1);
+
+                    if ~isempty(rfDataHubIdx)
+                        lat = round(app.projectData.modules.MONITORINGPLAN.stationTable.Latitude(rfDataHubIdx),  6);
+                        lng = round(app.projectData.modules.MONITORINGPLAN.stationTable.Longitude(rfDataHubIdx), 6);
+                    end
+                end
+            end
 
             if ~isempty(rfDataHubIdx)
-                lat = round(app.mainApp.rfDataHub.Latitude(rfDataHubIdx),  6);
-                lng = round(app.mainApp.rfDataHub.Longitude(rfDataHubIdx), 6);
-
                 set(app.NewPointLatitude,  'Value', lat, 'Enable', 'on')
                 set(app.NewPointLongitude, 'Value', lng, 'Enable', 'on')
 
@@ -1138,14 +1175,14 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
         % Value changed function: NewPointLatitude
         function onNewPointLatitudeValueChanged(app, event)
-            
+
             focus(app.NewPointLongitude)
 
         end
 
         % Selection changed function: PointList
         function onPointListSelectionChanged(app, event)
-            
+
             pointIdx = [];
             if ~isempty(app.PointList.SelectedNodes)
                 pointIdx = app.PointList.SelectedNodes.NodeData;
@@ -1154,16 +1191,16 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             % Nessa operação, o foco sai de app.PointList e vai pra app.UITable.
             previousSelection = app.UITable.Selection;
             app.UITable.Selection = pointIdx;
-            drawnow            
+            drawnow
 
-            onUITableSelectionChanged(app, struct('PreviousSelection', previousSelection, 'Selection', pointIdx))            
+            onUITableSelectionChanged(app, struct('PreviousSelection', previousSelection, 'Selection', pointIdx))
             focus(app.PointList)
 
         end
 
         % Selection changed function: UITable
         function onUITableSelectionChanged(app, event)
-            
+
             if exist('event', 'var') && ~isempty(event.PreviousSelection) && isequal(event.Selection, event.PreviousSelection)
                 return
             end
@@ -1184,14 +1221,14 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
         % Cell edit callback: UITable
         function onUITableCellEdit(app, event)
-            
+
             if isequal(event.PreviousData, event.NewData)
                 return
             end
 
             pointIdx = event.Indices(1);
             updatePointsTable(app.projectData, [], [], 'onPointInfoChanged', pointIdx, event.NewData)
-            
+
             applyTableStyle(app)
 
         end
@@ -1269,7 +1306,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
             % Create Toolbar
             app.Toolbar = uigridlayout(app.GridLayout);
-            app.Toolbar.ColumnWidth = {22, 22, 5, 22, 5, 22, '1x', 22, 22, 22};
+            app.Toolbar.ColumnWidth = {22, 22, 5, 22, '1x', 22, 5, 22, 22, 22};
             app.Toolbar.RowHeight = {4, 17, '1x'};
             app.Toolbar.ColumnSpacing = 5;
             app.Toolbar.RowSpacing = 0;
@@ -1302,30 +1339,13 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.ToolbarSeparator1.Layout.Column = 3;
             app.ToolbarSeparator1.ImageSource = 'LineV.svg';
 
-            % Create ExportFilesButton
-            app.ExportFilesButton = uiimage(app.Toolbar);
-            app.ExportFilesButton.ScaleMethod = 'none';
-            app.ExportFilesButton.ImageClickedFcn = createCallbackFcn(app, @onToolbarTableResultsExportButtonClicked, true);
-            app.ExportFilesButton.Enable = 'off';
-            app.ExportFilesButton.Layout.Row = [1 3];
-            app.ExportFilesButton.Layout.Column = 4;
-            app.ExportFilesButton.ImageSource = 'Export_16.png';
-
-            % Create ToolbarSeparator2
-            app.ToolbarSeparator2 = uiimage(app.Toolbar);
-            app.ToolbarSeparator2.ScaleMethod = 'none';
-            app.ToolbarSeparator2.Enable = 'off';
-            app.ToolbarSeparator2.Layout.Row = [1 3];
-            app.ToolbarSeparator2.Layout.Column = 5;
-            app.ToolbarSeparator2.ImageSource = 'LineV.svg';
-
             % Create PeakIconButton
             app.PeakIconButton = uiimage(app.Toolbar);
             app.PeakIconButton.ScaleMethod = 'none';
             app.PeakIconButton.ImageClickedFcn = createCallbackFcn(app, @onToolbarInteractionButtonClicked, true);
             app.PeakIconButton.Enable = 'off';
             app.PeakIconButton.Layout.Row = [1 3];
-            app.PeakIconButton.Layout.Column = 6;
+            app.PeakIconButton.Layout.Column = 4;
             app.PeakIconButton.ImageSource = 'Detection_18.png';
 
             % Create PeakLabelButton
@@ -1333,8 +1353,25 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.PeakLabelButton.FontSize = 10;
             app.PeakLabelButton.Visible = 'off';
             app.PeakLabelButton.Layout.Row = [1 3];
-            app.PeakLabelButton.Layout.Column = 7;
+            app.PeakLabelButton.Layout.Column = 5;
             app.PeakLabelButton.Text = {'5.3 V/m'; '(-12.354321, -38.123456)'};
+
+            % Create ExportFilesButton
+            app.ExportFilesButton = uiimage(app.Toolbar);
+            app.ExportFilesButton.ScaleMethod = 'none';
+            app.ExportFilesButton.ImageClickedFcn = createCallbackFcn(app, @onToolbarTableResultsExportButtonClicked, true);
+            app.ExportFilesButton.Enable = 'off';
+            app.ExportFilesButton.Layout.Row = [1 3];
+            app.ExportFilesButton.Layout.Column = 6;
+            app.ExportFilesButton.ImageSource = 'Export_16.png';
+
+            % Create ToolbarSeparator2
+            app.ToolbarSeparator2 = uiimage(app.Toolbar);
+            app.ToolbarSeparator2.ScaleMethod = 'none';
+            app.ToolbarSeparator2.Enable = 'off';
+            app.ToolbarSeparator2.Layout.Row = [1 3];
+            app.ToolbarSeparator2.Layout.Column = 7;
+            app.ToolbarSeparator2.ImageSource = 'LineV.svg';
 
             % Create OpenPopupProject
             app.OpenPopupProject = uiimage(app.Toolbar);
@@ -1380,7 +1417,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             % Create LeftPanelGrid
             app.LeftPanelGrid = uigridlayout(app.LeftPanel);
             app.LeftPanelGrid.ColumnWidth = {22, '1x', '1x', 18, 0, 0};
-            app.LeftPanelGrid.RowHeight = {92, 5, 12, 18, 5, 134, 20, 18, 5, 170, 0, '1x'};
+            app.LeftPanelGrid.RowHeight = {92, 5, 12, 18, 5, 134, 20, 18, 5, 0, 0, '1x'};
             app.LeftPanelGrid.ColumnSpacing = 5;
             app.LeftPanelGrid.RowSpacing = 0;
             app.LeftPanelGrid.BackgroundColor = [1 1 1];
@@ -1410,7 +1447,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.TreeFileLocationsLabel.Layout.Row = [3 4];
             app.TreeFileLocationsLabel.Layout.Column = [1 6];
             app.TreeFileLocationsLabel.Interpreter = 'html';
-            app.TreeFileLocationsLabel.Text = {'Localidades de agrupamento:'; '<font style="color: gray; font-size: 10px;">Identificadas nos arquivos de medição</font>'};
+            app.TreeFileLocationsLabel.Text = {'Localidades de agrupamento:'; '<font style="color: gray; font-size: 10px;">(identificadas nos arquivos de medição)</font>'};
 
             % Create TreeFileLocations
             app.TreeFileLocations = uitree(app.LeftPanelGrid);
@@ -1426,7 +1463,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.PointListLabel.Layout.Row = [7 8];
             app.PointListLabel.Layout.Column = [1 3];
             app.PointListLabel.Interpreter = 'html';
-            app.PointListLabel.Text = {'Pontos sob análise:'; '<font style="color: gray; font-size: 10px;">Pedido pelo demandante</font>'};
+            app.PointListLabel.Text = {'Pontos sob análise:'; '<font style="color: gray; font-size: 10px;">(pedidos pelo demandante)</font>'};
 
             % Create PointList
             app.PointList = uitree(app.LeftPanelGrid);
@@ -1459,6 +1496,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             % Create AddNewPointPanel
             app.AddNewPointPanel = uipanel(app.LeftPanelGrid);
             app.AddNewPointPanel.AutoResizeChildren = 'off';
+            app.AddNewPointPanel.Visible = 'off';
             app.AddNewPointPanel.Layout.Row = 10;
             app.AddNewPointPanel.Layout.Column = [1 6];
 
@@ -1501,13 +1539,14 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.NewPointStation.Limits = [-1 Inf];
             app.NewPointStation.RoundFractionalValues = 'on';
             app.NewPointStation.ValueDisplayFormat = '%d';
+            app.NewPointStation.AllowEmpty = 'on';
             app.NewPointStation.ValueChangedFcn = createCallbackFcn(app, @onNewPointStationValueChanged, true);
             app.NewPointStation.HorizontalAlignment = 'left';
             app.NewPointStation.FontSize = 11;
             app.NewPointStation.Visible = 'off';
             app.NewPointStation.Layout.Row = 2;
             app.NewPointStation.Layout.Column = 2;
-            app.NewPointStation.Value = -1;
+            app.NewPointStation.Value = [];
 
             % Create NewPointLatitudeLabel
             app.NewPointLatitudeLabel = uilabel(app.AddNewPointGrid);

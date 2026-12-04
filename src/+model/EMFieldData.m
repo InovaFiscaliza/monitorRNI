@@ -26,7 +26,7 @@ classdef EMFieldData < handle
         Latitude
         Longitude
 
-        % "Location_I" corresponde à localidade de agrupamento, que é identificada 
+        % "Location_I" corresponde à localidade de agrupamento, que é identificada
         % automaticamente pelo app ao parsear o arquivo. "Location", por outro lado, 
         % registra eventuais edições manuais na GUI desse valor.
         Location
@@ -46,7 +46,7 @@ classdef EMFieldData < handle
         function obj = EMFieldData(fileFullName, sensorName, metaData, dataTable, contentSample)
             arguments
                 fileFullName  char
-                sensorName    char {mustBeMember(sensorName, {'Wavecontrol', 'Narda'})}
+                sensorName    char
                 metaData      struct
                 dataTable     timetable
                 contentSample char = ''
@@ -91,7 +91,10 @@ classdef EMFieldData < handle
             obj.Longitude = round(mean(dataTable.Longitude), 6);            
             obj.Location = gpsLib.findNearestCity(struct('Latitude', obj.Latitude, 'Longitude', obj.Longitude));
             obj.Location_I = obj.Location;
-            obj.CoveredDistanceKm = round(sum(deg2km(distance(dataTable.Latitude(2:end), dataTable.Longitude(2:end), dataTable.Latitude(1:end-1), dataTable.Longitude(1:end-1)))), 6);
+            obj.CoveredDistanceKm = 0;
+            if height(dataTable) > 1
+                obj.CoveredDistanceKm = round(sum(deg2km(distance(dataTable.Latitude(2:end), dataTable.Longitude(2:end), dataTable.Latitude(1:end-1), dataTable.Longitude(1:end-1)))), 6);
+            end
 
             obj.UUID = char(matlab.lang.internal.uuid());
             obj.Hash = model.ProjectBase.computeEMFieldDataHash(obj);
@@ -159,8 +162,12 @@ classdef EMFieldData < handle
                     createContentBlob(obj(idx), fileBytes);
 
                 catch ME
-                    delete(obj(idx))
-                    obj(idx) = [];
+                    % O objeto só existe se a exceção ocorreu após o construtor; 
+                    % caso contrário, indexar "obj(idx)" mascararia o erro original.
+                    if idx <= numel(obj)
+                        delete(obj(idx))
+                        obj(idx) = [];
+                    end
                     msg{end+1} = ME.message;
                 end
             end
