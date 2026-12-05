@@ -9,27 +9,23 @@ classdef (Abstract) ManualMeasurementFile
     % de medidas (B9:O22). Caso haja mais medidas, linhas são inseridas antes 
     % do rodapé - operação que demanda o Excel instalado (Windows).
     %
-    % • Colunas da tabela de medidas:
+    % Colunas da tabela de medidas:
     %   B: Ponto de Medição (P1, P2...)              C: Data e hora (dd/mm/aaaa hh:mm)
     %   D: N° da Estação                             E/F: Latitude/Longitude da Estação
     %   G: Município                                 H: UF
     %   I: Tipo de Medição                           J: Faixa de Frequência
-    %   K/L: Latitude/Longitude do Ponto de Medição  M: Valor médio (RMS)
-    %   N: Valor de pico                             O: Componente medida
+    %   K/L: Latitude/Longitude do Ponto de Medição  M: Tipo de Média (Espacial ou Temporal)
+    %   N: Valor Medido Médio (V/m)
     %
-    % • A planilha não possui campos para tipo de média e para número de série, 
-    %   razão pela qual essas informações não são gravadas (na leitura, o tipo 
-    %   de média é "Espacial"). A faixa de frequência
-    %   é inferida do modelo do medidor (model.ManualMeasurementFile.getSensorBand).
+    % A faixa de frequência é inferida do modelo do medidor (model.ManualMeasurementFile.getSensorBand).
 
     properties (Constant)
         %-----------------------------------------------------------------%
-        TEMPLATE_FILE    = 'Tabela de Resultados de Medição da Exposição Humana a CEMRF.xlsx'
+        TEMPLATE_FILE    = 'Tabela de Resultados de Medição da Exposição Humana a CEMRF (v.2).xlsx'
         SHEET_NAMES      = ["Tabela de Medições", "Anexo I - Croqui"]
         FIRST_DATA_ROW   = 9
-        TEMPLATE_ROWS    = 14
-        MEASUREMENT_TYPE = 'Portátil'
-        FIELD_COMPONENT  = 'E (V/m)'
+        TEMPLATE_ROWS    = 13
+        MEASUREMENT_TYPE = 'Fixa'
     end
 
 
@@ -68,18 +64,19 @@ classdef (Abstract) ManualMeasurementFile
         end
 
         %-----------------------------------------------------------------%
-        function write(manualTable, stationInfo, projectData, context, outputFile, templateFullPath, croquiFile)
+        function write(manualTable, stationTable, projectData, context, outputFile, templateFullPath, croquiFile)
             % "manualTable" possui o formato de model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT'),
-            % devendo conter as medidas de uma única estação e sensor. Os demais
-            % dados da estação (struct com os campos "Latitude", "Longitude",
-            % "Municipality" e "UF") são fornecidos por "stationInfo". Atividade 
-            % de inspeção, processo SEI e UD são obtidos de "projectData" no 
-            % contexto "context". O cabeçalho é escrito nas duas abas ("Tabela 
+            % devendo conter as medidas de um único sensor, de uma ou mais estações. 
+            % Os demais dados das estações (obtidos das bases de referência) são 
+            % fornecidos por "stationTable", com uma linha por estação e as colunas 
+            % "Station", "Latitude", "Longitude", "Municipality", "UF" e "Service". 
+            % Atividade de inspeção, processo SEI e UD são obtidos de "projectData" 
+            % no contexto "context". O cabeçalho é escrito nas duas abas ("Tabela 
             % de Medições" e "Anexo I - Croqui"); se informado, "croquiFile" 
             % (imagem) é inserida na área do croqui da segunda aba.
             arguments
                 manualTable
-                stationInfo
+                stationTable table
                 projectData
                 context
                 outputFile
@@ -123,6 +120,14 @@ classdef (Abstract) ManualMeasurementFile
                 % Cabeçalho (o valor é registrado na própria célula do rótulo).
                 info = manualTable(1, :);
 
+                [~, stationRows] = ismember(double(manualTable.Station), double(stationTable.Station));
+                if any(stationRows == 0)
+                    error('model:ManualMeasurementFile:StationNotFound', 'Dados não fornecidos para a(s) estação(ões): %s.', strjoin(string(unique(manualTable.Station(stationRows == 0))), ', '))
+                end
+
+                serviceList = unique(stationTable.Service(stationRows));
+                serviceList = serviceList(~cellfun(@isempty, serviceList));
+
                 issue = projectData.modules.(context).ui.issue;
                 issueText = '';
                 if isnumeric(issue) && isscalar(issue) && isfinite(issue) && issue > 0
@@ -149,7 +154,7 @@ classdef (Abstract) ManualMeasurementFile
                     'D3', 'SEI:', seiText
                     'F3', 'UD:', unitText
                     'B4', 'ESTAÇÃO:', strjoin(string(unique(manualTable.Station)), ', ')
-                    'B5', 'SERVIÇO:', strjoin(upper(unique(manualTable.Service)), ', ')
+                    'B5', 'SERVIÇO:', strjoin(upper(serviceList), ', ')
                     'B6', 'MEDIDOR UTILIZADO:',  sprintf('%s (SIADS: %s)', info.Sensor{1}, info.SIADS{1})
                 };
 
@@ -164,27 +169,26 @@ classdef (Abstract) ManualMeasurementFile
                     bandText = '';
                 end
 
-                % Coordenadas ausentes (estação fora da tabela de estações) ficam vazias.
-                stationLatitude  = stationInfo.Latitude;
-                stationLongitude = stationInfo.Longitude;
-                if isnan(stationLatitude),  stationLatitude  = []; end
-                if isnan(stationLongitude), stationLongitude = []; end
+                % Dados de cada estação (coordenadas ausentes ficam vazias).
+                stationLatitude  = num2cell(stationTable.Latitude(stationRows));
+                stationLongitude = num2cell(stationTable.Longitude(stationRows));
+                stationLatitude(cellfun(@isnan, stationLatitude))   = {[]};
+                stationLongitude(cellfun(@isnan, stationLongitude)) = {[]};
 
                 block = [ ...
                     cellstr(compose('P%d', (1:numRows)')), ...
                     cellstr(string(manualTable.Timestamp, 'dd/MM/yyyy HH:mm')), ...
                     num2cell(double(manualTable.Station)), ...
-                    repmat({stationLatitude},  numRows, 1), ...
-                    repmat({stationLongitude}, numRows, 1), ...
-                    repmat({char(stationInfo.Municipality)}, numRows, 1), ...
-                    repmat({char(stationInfo.UF)}, numRows, 1), ...
+                    stationLatitude, ...
+                    stationLongitude, ...
+                    cellstr(stationTable.Municipality(stationRows)), ...
+                    cellstr(stationTable.UF(stationRows)), ...
                     repmat({model.ManualMeasurementFile.MEASUREMENT_TYPE}, numRows, 1), ...
                     repmat({bandText}, numRows, 1), ...
                     num2cell(manualTable.Latitude), ...
                     num2cell(manualTable.Longitude), ...
-                    num2cell(manualTable.FieldValue), ...
-                    cell(numRows, 1), ...
-                    repmat({model.ManualMeasurementFile.FIELD_COMPONENT}, numRows, 1) ...
+                    manualTable.AverageType, ...
+                    num2cell(manualTable.FieldValue) ...
                 ];
 
                 % Escrita em bloco, preservando a formatação existente.
@@ -236,6 +240,8 @@ classdef (Abstract) ManualMeasurementFile
             % Sem "Range", readcell desconsidera linhas e colunas vazias iniciais, 
             % razão pela qual as posições não são presumidas: as informações são 
             % localizadas pelos títulos (rótulos "XXX:" e cabeçalho da tabela).
+            % A planilha pode conter mais de uma estação: "data.Measurements" 
+            % possui a coluna "Station" e "data.Stations" os dados de cada estação.
             raw = readcell(fileName, 'Sheet', 1);
 
             headerRow = findHeaderRow(raw);
@@ -244,19 +250,20 @@ classdef (Abstract) ManualMeasurementFile
             end
 
             columns = struct( ...
-                'Point',            findColumn(raw, headerRow, '^Ponto de Medi'),               ...
-                'Timestamp',        findColumn(raw, headerRow, '^Data e Hora'),                 ...
-                'Station',          findColumn(raw, headerRow, '^N.{1,2} da Esta..o'),          ...
-                'StationLatitude',  findColumn(raw, headerRow, '^Latitude da Esta..o'),         ...
-                'StationLongitude', findColumn(raw, headerRow, '^Longitude da Esta..o'),        ...
-                'Municipality',     findColumn(raw, headerRow, '^Munic.pio'),                   ...
-                'UF',               findColumn(raw, headerRow, '^UF$'),                         ...
-                'Latitude',         findColumn(raw, headerRow, '^Latitude do Ponto'),           ...
-                'Longitude',        findColumn(raw, headerRow, '^Longitude do Ponto'),          ...
+                'Point',            findColumn(raw, headerRow, '^Ponto de Medi'), ...
+                'Timestamp',        findColumn(raw, headerRow, '^Data e Hora'), ...
+                'Station',          findColumn(raw, headerRow, '^N.{1,2} da Esta..o'), ...
+                'StationLatitude',  findColumn(raw, headerRow, '^Latitude da Esta..o'), ...
+                'StationLongitude', findColumn(raw, headerRow, '^Longitude da Esta..o'), ...
+                'Municipality',     findColumn(raw, headerRow, '^Munic.pio'), ...
+                'UF',               findColumn(raw, headerRow, '^UF$'), ...
+                'Latitude',         findColumn(raw, headerRow, '^Latitude do Ponto'), ...
+                'Longitude',        findColumn(raw, headerRow, '^Longitude do Ponto'), ...
+                'AverageType',      findColumn(raw, headerRow, '^Tipo de M.dia'), ...
                 'FieldValue',       findColumn(raw, headerRow, '^Valor Medido M.dio') ...
             );
 
-            requiredColumns = {'Timestamp', 'Latitude', 'Longitude', 'FieldValue'};
+            requiredColumns = {'Timestamp', 'Station', 'Latitude', 'Longitude', 'AverageType', 'FieldValue'};
             missingColumns  = requiredColumns(cellfun(@(x) columns.(x) == 0, requiredColumns));
             if ~isempty(missingColumns)
                 error('model:ManualMeasurementFile:InvalidFormat', 'Colunas não localizadas no cabeçalho da tabela: %s.', strjoin(missingColumns, ', '))
@@ -270,19 +277,25 @@ classdef (Abstract) ManualMeasurementFile
             end
 
             data = struct( ...
-                'Entity',  findLabeledText(raw, headerRow, 'FISCALIZADA'), ...
                 'Service', findLabeledText(raw, headerRow, 'SERVI.O'),     ...
-                'UD',      findLabeledText(raw, headerRow, 'UD'),          ...
                 'Sensor',  medidor.Sensor,                                 ...
                 'SIADS',   medidor.SIADS                                   ...
             );
 
             timestamps = NaT(0, 1);
+            stationIds = zeros(0, 1);
+            stationLatitudes  = zeros(0, 1);
+            stationLongitudes = zeros(0, 1);
+            municipalities    = {};
+            ufs        = {};
             latitudes  = zeros(0, 1);
             longitudes = zeros(0, 1);
+            averageType = {};
             fieldValue = zeros(0, 1);
             invalidRows = [];
-
+            invalidStationRows = [];
+            invalidAverageRows = [];
+            averageTypeItems   = {'Espacial', 'Temporal'};
             for rowIdx = headerRow+1:size(raw, 1)
                 if startsWith(cellText(raw, rowIdx, columns.Point), 'Observa')
                     break
@@ -297,21 +310,32 @@ classdef (Abstract) ManualMeasurementFile
 
                 timestamp = cellDatetime(raw, rowIdx, columns.Timestamp);
                 if isnat(timestamp)
-                    invalidRows(end+1) = rowIdx; %#ok<AGROW>
+                    invalidRows(end+1) = rowIdx;
                     continue
                 end
 
-                if isempty(timestamps)
-                    data.Station          = cellNumber(raw, rowIdx, columns.Station);
-                    data.StationLatitude  = cellNumber(raw, rowIdx, columns.StationLatitude);
-                    data.StationLongitude = cellNumber(raw, rowIdx, columns.StationLongitude);
-                    data.Municipality     = cellText(raw, rowIdx, columns.Municipality);
-                    data.UF               = cellText(raw, rowIdx, columns.UF);
+                stationId = cellNumber(raw, rowIdx, columns.Station);
+                if isnan(stationId)
+                    invalidStationRows(end+1) = rowIdx;
+                    continue
                 end
+
+                [isValidType, typeIdx] = ismember(lower(cellText(raw, rowIdx, columns.AverageType)), lower(averageTypeItems));
+                if ~isValidType
+                    invalidAverageRows(end+1) = rowIdx;
+                    continue
+                end
+
+                stationIds(end+1, 1)        = stationId;
+                stationLatitudes(end+1, 1)  = cellNumber(raw, rowIdx, columns.StationLatitude);
+                stationLongitudes(end+1, 1) = cellNumber(raw, rowIdx, columns.StationLongitude);
+                municipalities{end+1, 1}    = cellText(raw, rowIdx, columns.Municipality);
+                ufs{end+1, 1}               = cellText(raw, rowIdx, columns.UF);
 
                 timestamps(end+1, 1) = timestamp;
                 latitudes(end+1, 1)  = latitude;
                 longitudes(end+1, 1) = longitude;
+                averageType{end+1, 1} = averageTypeItems{typeIdx};
                 fieldValue(end+1, 1) = value;
             end
 
@@ -319,14 +343,29 @@ classdef (Abstract) ManualMeasurementFile
                 error('model:ManualMeasurementFile:InvalidTimestamp', 'Data e hora inválida (esperado dd/mm/aaaa hh:mm) na(s) linha(s): %s.', strjoin(string(invalidRows), ', '))
             end
 
+            if ~isempty(invalidStationRows)
+                error('model:ManualMeasurementFile:InvalidStation', 'N° da estação inválido na(s) linha(s): %s.', strjoin(string(invalidStationRows), ', '))
+            end
+
+            if ~isempty(invalidAverageRows)
+                error('model:ManualMeasurementFile:InvalidAverageType', 'Tipo de média inválido (esperado "Espacial" ou "Temporal") na(s) linha(s): %s.', strjoin(string(invalidAverageRows), ', '))
+            end
+
             if isempty(timestamps)
                 error('model:ManualMeasurementFile:NoMeasurements', 'Não foram identificadas medidas na planilha.')
             end
 
+            % Uma linha por estação (dados da primeira ocorrência na planilha).
+            [~, firstIdxs] = unique(stationIds, 'stable');
+            data.Stations = table( ...
+                int32(stationIds(firstIdxs)), stationLatitudes(firstIdxs), stationLongitudes(firstIdxs), municipalities(firstIdxs), ufs(firstIdxs), ...
+                'VariableNames', {'Station', 'Latitude', 'Longitude', 'Municipality', 'UF'} ...
+            );
+
             timestamps.Format = 'dd/MM/yyyy HH:mm:ss';
             data.Measurements = table( ...
-                timestamps, latitudes, longitudes, repmat({'Espacial'}, size(fieldValue)), fieldValue, ...
-                'VariableNames', {'Timestamp', 'Latitude', 'Longitude', 'AverageType', 'FieldValue'} ...
+                int32(stationIds), timestamps, latitudes, longitudes, averageType, fieldValue, ...
+                'VariableNames', {'Station', 'Timestamp', 'Latitude', 'Longitude', 'AverageType', 'FieldValue'} ...
             );
         end
     end

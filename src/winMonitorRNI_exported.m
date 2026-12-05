@@ -302,9 +302,8 @@ classdef winMonitorRNI_exported < matlab.apps.AppBase
                                     case 'onManualMeasurementRemoved'
                                         stationId = varargin{1};
                                         siads     = varargin{2};
-                                        serial    = varargin{3};
 
-                                        removeManualMeasurement(app.projectData, stationId, siads, serial)
+                                        removeManualMeasurement(app.projectData, stationId, siads)
                                         ipcMainMatlabCallAuxiliarApp(app, 'MONITORINGPLAN', 'MATLAB', 'onManualMeasurementUpdated')
 
                                     case 'onStationCoordinatesEdited'
