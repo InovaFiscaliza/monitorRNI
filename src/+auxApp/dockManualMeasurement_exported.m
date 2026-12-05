@@ -13,10 +13,10 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         AddMeasButtonLabel        matlab.ui.control.Label
         MeasPanel                 matlab.ui.container.Panel
         MeasGrid                  matlab.ui.container.GridLayout
-        MeasHeight                matlab.ui.control.NumericEditField
-        MeasHeightLabel           matlab.ui.control.Label
         MeasLevel                 matlab.ui.control.NumericEditField
         MeasLevelLabel            matlab.ui.control.Label
+        MeasAverageType           matlab.ui.control.DropDown
+        MeasAverageTypeLabel      matlab.ui.control.Label
         MeasLongitude             matlab.ui.control.NumericEditField
         MeasLongitudeLabel        matlab.ui.control.Label
         MeasLatitude              matlab.ui.control.NumericEditField
@@ -427,17 +427,17 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             manualTable = app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement;
             manualTable = manualTable(manualTable.Station == app.StationId, :);
 
-            measurements = struct('Timestamp', {}, 'Latitude', {}, 'Longitude', {}, 'Height', {}, 'FieldValue', {}, 'Sensor', {}, 'SIADS', {}, 'SerialNumber', {});
+            measurements = struct('Timestamp', {}, 'Latitude', {}, 'Longitude', {}, 'AverageType', {}, 'FieldValue', {}, 'Sensor', {}, 'SIADS', {}, 'SerialNumber', {});
 
             for ii = 1:height(manualTable)
                 measurements(ii) = struct( ...
                     'Timestamp', manualTable.Timestamp(ii), ...
                     'Latitude', manualTable.Latitude(ii), ...
                     'Longitude', manualTable.Longitude(ii), ...
-                    'Height', manualTable.Height(ii), ...
+                    'AverageType', manualTable.AverageType{ii}, ...
                     'FieldValue', manualTable.FieldValue(ii), ...
-                    'Sensor', char(manualTable.Sensor{ii}), ...
-                    'SIADS', char(manualTable.SIADS{ii}), ...
+                    'Sensor', manualTable.Sensor{ii}, ...
+                    'SIADS', manualTable.SIADS{ii}, ...
                     'SerialNumber', char(manualTable.SerialNumber{ii}) ...
                 );
             end
@@ -582,9 +582,11 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             % Os itens dos campos seguintes são restringidos pela seleção, 
             % porém nunca preenchidos: o valor atual é mantido apenas se 
             % ainda for válido; caso contrário, o campo volta a ficar vazio.
+            % A exceção é a seleção de "Patrimônio SIADS / Nº de Série" ('SIADS'), 
+            % que preenche "Marca / Modelo" quando este estiver vazio.
             arguments
                 app
-                changedField char {mustBeMember(changedField, {'all', 'UG', 'MarcaModelo'})}
+                changedField char {mustBeMember(changedField, {'all', 'UG', 'MarcaModelo', 'SIADS'})}
             end
 
             emptyItem = {''};
@@ -596,6 +598,13 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             if ismember(changedField, {'all', 'UG'})
                 equipTable = filterEquipmentTable(app, 'UG');
                 setDropDownItems(app, app.SensorModel, [emptyItem, cellstr(unique(equipTable.MarcaModelo))'])
+            end
+
+            if strcmp(changedField, 'SIADS') && isempty(app.SensorModel.Value)
+                equipRow = selectedEquipment(app);
+                if ~isempty(equipRow)
+                    app.SensorModel.Value = char(equipRow.MarcaModelo(1));
+                end
             end
 
             equipTable = filterEquipmentTable(app, 'MarcaModelo');
@@ -715,8 +724,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 invalidFields{end+1} = 'Hora da medição';
             end
 
-            requiredFields = {app.MeasLatitude, app.MeasLongitude, app.MeasLevel, app.MeasHeight};
-            requiredLabels = {'Latitude', 'Longitude', 'Nível (V/m)', 'Altura'};
+            requiredFields = {app.MeasLatitude, app.MeasLongitude, app.MeasAverageType, app.MeasLevel};
+            requiredLabels = {'Latitude', 'Longitude', 'Tipo de média', 'Nível (V/m)'};
             missingFields  = cellfun(@(x) isempty(x.Value), requiredFields);
 
             if any(missingFields)
@@ -741,7 +750,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 'Timestamp',    measuredAt, ...
                 'Latitude',     app.MeasLatitude.Value,  ...
                 'Longitude',    app.MeasLongitude.Value, ...
-                'Height',       app.MeasHeight.Value,  ...
+                'AverageType',  app.MeasAverageType.Value, ...
                 'FieldValue',   app.MeasLevel.Value,    ...
                 'Sensor',       char(equipRow.MarcaModelo(1)),         ...
                 'SIADS',        char(equipRow.("Patrimônio SIADS")(1)), ...
@@ -788,7 +797,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             app.MeasLatitude.Value      = measurement.Latitude;
             app.MeasLongitude.Value     = measurement.Longitude;
-            app.MeasHeight.Value      = measurement.Height;
+            app.MeasAverageType.Value = measurement.AverageType;
             app.MeasLevel.Value        = measurement.FieldValue;
             app.MeasDate.Value = dateshift(measurement.Timestamp, 'start', 'day');
             app.MeasTime.Value          = char(string(measurement.Timestamp, 'HH:mm'));
@@ -838,8 +847,9 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 '<br><font style="font-size: 12px; font-weight: bold; color: #000000;">%.1f V/m</font><br>' ...
                 '📡 %s (SIADS: %s)<br>' ...
                 '🕒 %s<br>' ...
-                '🌐 (%.6f°, %.6f°, %.1f m)<br><br>' ...
-            ], measurement.FieldValue, measurement.Sensor, measurement.SIADS, char(measurement.Timestamp), measurement.Latitude, measurement.Longitude, measurement.Height);
+                '🌐 (%.6f°, %.6f°)<br>' ...
+                '📊 Média %s<br><br>' ...
+            ], measurement.FieldValue, measurement.Sensor, measurement.SIADS, char(measurement.Timestamp), measurement.Latitude, measurement.Longitude, lower(measurement.AverageType));
         end
 
         %-----------------------------------------------------------------%
@@ -919,7 +929,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 [measurements.Timestamp]',                 ...
                 [measurements.Latitude]',                  ...
                 [measurements.Longitude]',                 ...
-                [measurements.Height]',                    ...
+                {measurements.AverageType}',               ...
                 [measurements.FieldValue]',                ...
                 'VariableNames', setdiff(model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT').Properties.VariableNames, 'Hash', 'stable'));
             manualTable.Timestamp.Format = 'dd/MM/yyyy HH:mm:ss';
@@ -1251,6 +1261,9 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
                 case app.SensorModel
                     updateEquipmentItems(app, 'MarcaModelo')
+
+                case app.SensorId
+                    updateEquipmentItems(app, 'SIADS')
             end
             
         end
@@ -1696,12 +1709,29 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             app.MeasLongitude.Layout.Column = 2;
             app.MeasLongitude.Value = [];
 
+            % Create MeasAverageTypeLabel
+            app.MeasAverageTypeLabel = uilabel(app.MeasGrid);
+            app.MeasAverageTypeLabel.VerticalAlignment = 'bottom';
+            app.MeasAverageTypeLabel.FontSize = 11;
+            app.MeasAverageTypeLabel.Layout.Row = 5;
+            app.MeasAverageTypeLabel.Layout.Column = 1;
+            app.MeasAverageTypeLabel.Text = 'Tipo de média:';
+
+            % Create MeasAverageType
+            app.MeasAverageType = uidropdown(app.MeasGrid);
+            app.MeasAverageType.Items = {'', 'Espacial', 'Temporal'};
+            app.MeasAverageType.FontSize = 11;
+            app.MeasAverageType.BackgroundColor = [1 1 1];
+            app.MeasAverageType.Layout.Row = 6;
+            app.MeasAverageType.Layout.Column = 1;
+            app.MeasAverageType.Value = '';
+
             % Create MeasLevelLabel
             app.MeasLevelLabel = uilabel(app.MeasGrid);
             app.MeasLevelLabel.VerticalAlignment = 'bottom';
             app.MeasLevelLabel.FontSize = 11;
             app.MeasLevelLabel.Layout.Row = 5;
-            app.MeasLevelLabel.Layout.Column = 1;
+            app.MeasLevelLabel.Layout.Column = 2;
             app.MeasLevelLabel.Text = 'Nível (V/m):';
 
             % Create MeasLevel
@@ -1711,26 +1741,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             app.MeasLevel.AllowEmpty = 'on';
             app.MeasLevel.FontSize = 11;
             app.MeasLevel.Layout.Row = 6;
-            app.MeasLevel.Layout.Column = 1;
+            app.MeasLevel.Layout.Column = 2;
             app.MeasLevel.Value = [];
-
-            % Create MeasHeightLabel
-            app.MeasHeightLabel = uilabel(app.MeasGrid);
-            app.MeasHeightLabel.VerticalAlignment = 'bottom';
-            app.MeasHeightLabel.FontSize = 11;
-            app.MeasHeightLabel.Layout.Row = 5;
-            app.MeasHeightLabel.Layout.Column = 2;
-            app.MeasHeightLabel.Text = 'Altura (m):';
-
-            % Create MeasHeight
-            app.MeasHeight = uieditfield(app.MeasGrid, 'numeric');
-            app.MeasHeight.Limits = [0 Inf];
-            app.MeasHeight.ValueDisplayFormat = '%.1f';
-            app.MeasHeight.AllowEmpty = 'on';
-            app.MeasHeight.FontSize = 11;
-            app.MeasHeight.Layout.Row = 6;
-            app.MeasHeight.Layout.Column = 2;
-            app.MeasHeight.Value = [];
 
             % Create AddMeasButtonLabel
             app.AddMeasButtonLabel = uilabel(app.GridLayout);

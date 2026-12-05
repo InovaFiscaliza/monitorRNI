@@ -112,7 +112,6 @@ classdef (Abstract) Table
             % as estações da localidade de agrupamento, ordenadas por estação,
             % sensor e data.
             manualTable  = normalizeTable(reportInfo.Project.modules.MONITORINGPLAN.manualMeasurement);
-            manualTable.AverageType = repmat({'Espacial'}, height(manualTable), 1); % PENDENTE INCLUIR ESSE CAMPO
             stationTable = analyzedData.InfoSet.stationTable;
 
             if isempty(stationTable)

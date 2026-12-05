@@ -17,8 +17,9 @@ classdef (Abstract) ManualMeasurementFile
     %   K/L: Latitude/Longitude do Ponto de Medição  M: Valor médio (RMS)
     %   N: Valor de pico                             O: Componente medida
     %
-    % • A planilha não possui campos para altura e para número de série, 
-    %   razão pela qual essas informações não são gravadas. A faixa de frequência 
+    % • A planilha não possui campos para tipo de média e para número de série, 
+    %   razão pela qual essas informações não são gravadas (na leitura, o tipo 
+    %   de média é "Espacial"). A faixa de frequência
     %   é inferida do modelo do medidor (model.ManualMeasurementFile.getSensorBand).
 
     properties (Constant)
@@ -324,8 +325,8 @@ classdef (Abstract) ManualMeasurementFile
 
             timestamps.Format = 'dd/MM/yyyy HH:mm:ss';
             data.Measurements = table( ...
-                timestamps, latitudes, longitudes, zeros(size(fieldValue)), fieldValue, ...
-                'VariableNames', {'Timestamp', 'Latitude', 'Longitude', 'Height', 'FieldValue'} ...
+                timestamps, latitudes, longitudes, repmat({'Espacial'}, size(fieldValue)), fieldValue, ...
+                'VariableNames', {'Timestamp', 'Latitude', 'Longitude', 'AverageType', 'FieldValue'} ...
             );
         end
     end
