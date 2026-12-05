@@ -334,23 +334,22 @@ classdef Project < model.ProjectCommon
             currentTable = obj.modules.MONITORINGPLAN.manualMeasurement;
 
             if ~isempty(currentTable)
-                currentKeys = strcat(string(currentTable.Station), '|', string(currentTable.SIADS), '|', string(currentTable.SerialNumber));
-                newKeys     = unique(strcat(string(newMeasurements.Station), '|', string(newMeasurements.SIADS), '|', string(newMeasurements.SerialNumber)));
+                currentKeys = strcat(string(currentTable.Station), '|', string(currentTable.SIADS));
+                newKeys     = unique(strcat(string(newMeasurements.Station), '|', string(newMeasurements.SIADS)));
                 currentTable(ismember(currentKeys, newKeys), :) = [];
             end
 
-            manualTable = sortrows([currentTable; newMeasurements], {'Station', 'SIADS', 'SerialNumber', 'Timestamp'});
+            manualTable = sortrows([currentTable; newMeasurements], {'Station', 'SIADS', 'Timestamp'});
             [~, uniqueIdxs] = unique(manualTable.Hash, 'stable');
 
             obj.modules.MONITORINGPLAN.manualMeasurement = manualTable(uniqueIdxs, :);
         end
 
         %-----------------------------------------------------------------%
-        function removeManualMeasurement(obj, station, siads, serialNumber)
+        function removeManualMeasurement(obj, station, siads)
             currentTable = obj.modules.MONITORINGPLAN.manualMeasurement;
             isRemoved    = currentTable.Station == station & ...
-                           string(currentTable.SIADS) == string(siads) & ...
-                           string(currentTable.SerialNumber) == string(serialNumber);
+                           string(currentTable.SIADS) == string(siads);
 
             obj.modules.MONITORINGPLAN.manualMeasurement(isRemoved, :) = [];
         end

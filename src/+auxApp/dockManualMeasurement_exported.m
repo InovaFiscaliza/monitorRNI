@@ -77,7 +77,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         
         EditingNode = []
         EquipmentTable = table()
-        StationInfo = struct('Service', '', 'Entity', '', 'UD', '', 'Municipality', '', 'UF', '')
+        StationInfo = struct('Service', '', 'Municipality', '', 'UF', '')
 
         StationId = NaN
         StationIdx = []
@@ -388,8 +388,6 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             app.StationInfo = struct( ...
                 'Service',      char(string(stationTable.("Serviço")(stationIdx))),   ...
-                'Entity',       char(string(stationTable.("Entidade")(stationIdx))),  ...
-                'UD',           char(string(stationTable.("UD")(stationIdx))),        ...
                 'Municipality', char(string(stationTable.("Município")(stationIdx))), ...
                 'UF',           char(string(stationTable.("UF")(stationIdx))));
 
@@ -427,7 +425,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             manualTable = app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement;
             manualTable = manualTable(manualTable.Station == app.StationId, :);
 
-            measurements = struct('Timestamp', {}, 'Latitude', {}, 'Longitude', {}, 'AverageType', {}, 'FieldValue', {}, 'Sensor', {}, 'SIADS', {}, 'SerialNumber', {});
+            measurements = struct('Timestamp', {}, 'Latitude', {}, 'Longitude', {}, 'AverageType', {}, 'FieldValue', {}, 'Sensor', {}, 'SIADS', {});
 
             for ii = 1:height(manualTable)
                 measurements(ii) = struct( ...
@@ -437,8 +435,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                     'AverageType', manualTable.AverageType{ii}, ...
                     'FieldValue', manualTable.FieldValue(ii), ...
                     'Sensor', manualTable.Sensor{ii}, ...
-                    'SIADS', manualTable.SIADS{ii}, ...
-                    'SerialNumber', char(manualTable.SerialNumber{ii}) ...
+                    'SIADS', manualTable.SIADS{ii} ...
                 );
             end
         end
@@ -656,14 +653,14 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function key = measurementKey(app, measurement)
-            key = strjoin(string({measurement.Sensor, measurement.SIADS, measurement.SerialNumber}), '|');
+            key = string(measurement.SIADS);
         end
 
         %-----------------------------------------------------------------%
         function syncManualMeasurements(app, referenceMeasurements, allMeasurements)
             % Registra em app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement 
-            % as medidas pertencentes aos conjuntos (estação + sensor 
-            % + nº de série) das medidas de referência. Conjuntos que ficaram 
+            % as medidas pertencentes aos conjuntos (estação + sensor, identificado 
+            % pelo patrimônio SIADS) das medidas de referência. Conjuntos que ficaram 
             % sem medidas são removidos do projeto. Por padrão, o universo de 
             % medidas é o da árvore; na inclusão e na importação ele é informado 
             % em "allMeasurements", já que a árvore só é atualizada depois 
@@ -687,7 +684,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 group     = allMeasurements(allKeys == refKeys(ii));
 
                 if isempty(group)
-                    ipcMainMatlabCallsHandler(app.mainApp, app, 'onManualMeasurementRemoved', app.StationId, reference.SIADS, reference.SerialNumber)
+                    ipcMainMatlabCallsHandler(app.mainApp, app, 'onManualMeasurementRemoved', app.StationId, reference.SIADS)
                 else
                     ipcMainMatlabCallsHandler(app.mainApp, app, 'onManualMeasurementChanged', buildManualTable(app, group))
                 end
@@ -753,8 +750,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 'AverageType',  app.MeasAverageType.Value, ...
                 'FieldValue',   app.MeasLevel.Value,    ...
                 'Sensor',       char(equipRow.MarcaModelo(1)),         ...
-                'SIADS',        char(equipRow.("Patrimônio SIADS")(1)), ...
-                'SerialNumber', char(equipRow.("Nº de Série")(1)) ...
+                'SIADS',        char(equipRow.("Patrimônio SIADS")(1)) ...
             );
 
             % Medida idêntica a uma já registrada no projeto (mesmo "Hash") é descartada.
@@ -915,17 +911,12 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         function manualTable = buildManualTable(app, measurements)
             % Tabela no formato de app.projectData.modules.MONITORINGPLAN.manualMeasurement:
             % identificação da estação (nº), do sensor e as medidas informadas. 
-            numRows    = numel(measurements);
-            repeatText = @(x) repmat({char(x)}, numRows, 1);
+            numRows = numel(measurements);
 
             manualTable = table( ...
                 repmat(int32(app.StationId), numRows, 1), ...
-                repeatText(app.StationInfo.Service),       ...
-                repeatText(app.StationInfo.Entity),        ...
-                repeatText(app.StationInfo.UD),            ...
                 {measurements.Sensor}',                    ...
                 {measurements.SIADS}',                     ...
-                {measurements.SerialNumber}',              ...
                 [measurements.Timestamp]',                 ...
                 [measurements.Latitude]',                  ...
                 [measurements.Longitude]',                 ...
@@ -937,46 +928,138 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         end
 
         %-----------------------------------------------------------------%
-        function stationInfo = exportStationInfo(app, groupTable)
-            % Dados da estação (coordenadas, município e UF) que não constam em 
-            % "manualTable". Para a estação corrente, são os do formulário; para 
-            % as demais, os da tabela de estações do projeto (vazios se ausentes).
-            if groupTable.Station(1) == int32(app.StationId)
-                stationInfo = struct( ...
-                    'Latitude',     app.StationCoordinates.Latitude,  ...
-                    'Longitude',    app.StationCoordinates.Longitude, ...
-                    'Municipality', app.StationInfo.Municipality,     ...
-                    'UF',           app.StationInfo.UF);
-                return
-            end
+        function stationTable = exportStationTable(app, manualTable)
+            % Dados das estações de "manualTable" (coordenadas, município, UF e 
+            % serviço) que não constam na própria tabela, com uma linha por estação.
+            % Para a estação corrente, são os do formulário; para as demais, os das 
+            % bases de referência (ver referenceStationInfo).
+            stationIds  = unique(manualTable.Station, 'stable');
+            numStations = numel(stationIds);
 
-            stationInfo  = struct('Latitude', NaN, 'Longitude', NaN, 'Municipality', '', 'UF', '');
-            stationTable = app.mainApp.projectData.modules.MONITORINGPLAN.stationTable;
-            if isempty(stationTable)
-                return
-            end
+            stationTable = table( ...
+                double(stationIds), nan(numStations, 1), nan(numStations, 1), ...
+                repmat({''}, numStations, 1), repmat({''}, numStations, 1), repmat({''}, numStations, 1), ...
+                'VariableNames', {'Station', 'Latitude', 'Longitude', 'Municipality', 'UF', 'Service'});
 
-            sameStation = double(stationTable.("Estação")) == double(groupTable.Station(1));
-            stationIdx  = find(sameStation & ...
-                               string(stationTable.("Serviço"))  == string(groupTable.Service{1}) & ...
-                               string(stationTable.("Entidade")) == string(groupTable.Entity{1})  & ...
-                               string(stationTable.("UD"))       == string(groupTable.UD{1}), 1);
-            if isempty(stationIdx)
-                stationIdx = find(sameStation, 1);
-            end
+            for ii = 1:numStations
+                if stationIds(ii) == int32(app.StationId)
+                    stationInfo = struct( ...
+                        'Latitude',     app.StationCoordinates.Latitude,  ...
+                        'Longitude',    app.StationCoordinates.Longitude, ...
+                        'Municipality', app.StationInfo.Municipality,     ...
+                        'UF',           app.StationInfo.UF,               ...
+                        'Service',      app.StationInfo.Service);
+                else
+                    stationInfo = referenceStationInfo(app, stationIds(ii));
+                end
 
-            if ~isempty(stationIdx)
-                stationInfo = struct( ...
-                    'Latitude',     stationTable.("Latitude")(stationIdx),            ...
-                    'Longitude',    stationTable.("Longitude")(stationIdx),           ...
-                    'Municipality', char(string(stationTable.("Município")(stationIdx))), ...
-                    'UF',           char(string(stationTable.("UF")(stationIdx))));
+                stationTable.Latitude(ii)     = stationInfo.Latitude;
+                stationTable.Longitude(ii)    = stationInfo.Longitude;
+                stationTable.Municipality{ii} = stationInfo.Municipality;
+                stationTable.UF{ii}           = stationInfo.UF;
+                stationTable.Service{ii}      = stationInfo.Service;
             end
         end
 
         %-----------------------------------------------------------------%
-        function croquiFile = exportCroquiImage(app)
-            ensureMeasuresVisible(app)
+        function stationInfo = referenceStationInfo(app, stationId)
+            % Dados da estação obtidos da tabela de estações do PM-RNI ou, se 
+            % ausente, do RFDataHub (vazios se não localizada em nenhuma das bases).
+            stationInfo  = struct('Latitude', NaN, 'Longitude', NaN, 'Municipality', '', 'UF', '', 'Service', '');
+            stationTable = app.mainApp.projectData.modules.MONITORINGPLAN.stationTable;
+
+            if ~isempty(stationTable)
+                stationIdx = find(double(stationTable.("Estação")) == double(stationId), 1);
+
+                if ~isempty(stationIdx)
+                    stationInfo = struct( ...
+                        'Latitude',     stationTable.("Latitude")(stationIdx),                ...
+                        'Longitude',    stationTable.("Longitude")(stationIdx),               ...
+                        'Municipality', char(string(stationTable.("Município")(stationIdx))), ...
+                        'UF',           char(string(stationTable.("UF")(stationIdx))),        ...
+                        'Service',      char(string(stationTable.("Serviço")(stationIdx))));
+                    return
+                end
+            end
+
+            rfDataHub    = app.mainApp.rfDataHub;
+            rfDataHubIdx = [];
+            if stationId > 0
+                rfDataHubIdx = find(rfDataHub.Station == stationId, 1);
+            end
+
+            if ~isempty(rfDataHubIdx)
+                stationInfo.Latitude     = double(rfDataHub.Latitude(rfDataHubIdx));
+                stationInfo.Longitude    = double(rfDataHub.Longitude(rfDataHubIdx));
+                stationInfo.Municipality = char(string(rfDataHub.Location(rfDataHubIdx)));
+                stationInfo.UF           = char(string(rfDataHub.State(rfDataHubIdx)));
+
+                try
+                    stationInfo.Service  = char(string(ws.eFiscaliza.serviceMapping(int16(rfDataHub.Service(rfDataHubIdx)))));
+                catch
+                end
+            end
+        end
+
+        %-----------------------------------------------------------------%
+        function plotAllStations(app, manualTable)
+            % Plota as estações de "manualTable" e as suas medidas. Cada estação 
+            % (marcador e círculo no entorno) possui cor própria, de forma a ser
+            % distinguida no mapa e na legenda. Substitui o plot da estação 
+            % visível, que deve ser restaurado em seguida (restoreVisibleStationPlot).
+            delete(findobj(app.UIAxes.Children, 'Tag', 'Station'))
+            delete(findobj(app.UIAxes.Children, 'Tag', 'StationROI'))
+            delete(findobj(app.UIAxes.Children, 'Tag', 'MeasurementPoint'))
+            delete(findobj(app.UIAxes.Children, 'Tag', 'Measures'))
+            delete(findobj(app.UIAxes.Children, 'Tag', 'RiskMeasures'))
+
+            generalSettings = app.mainApp.General;
+            DIST_km         = generalSettings.context.MONITORINGPLAN.maxMeasurementDistanceKm;
+
+            stationTable = exportStationTable(app, manualTable);
+
+            measTable = table(manualTable.Latitude, manualTable.Longitude, manualTable.FieldValue, ...
+                              'VariableNames', {'Latitude', 'Longitude', 'FieldValue'});
+
+            limits = plot.draw.StationsWithMeasures(app.UIAxes, stationTable, measTable, DIST_km, generalSettings.context.MONITORINGPLAN.electricFieldStrengthThreshold, generalSettings);
+            if ~isempty(limits)
+                geolimits(app.UIAxes, limits{1}, limits{2})
+            end
+
+            plot.axes.StackingOrder.execute(app.UIAxes, 'ManualMeasurement')
+        end
+
+        %-----------------------------------------------------------------%
+        function restoreVisibleStationPlot(app, axesLimits)
+            % Replot da estação visível (e das suas medidas), preservando o 
+            % enquadramento do mapa anterior a plotAllStations.
+            if ~isvalid(app)
+                return
+            end
+
+            plotStation(app, false)
+            refreshMeasurementPlot(app)
+            updateStationROI(app)
+            geolimits(app.UIAxes, axesLimits{1}, axesLimits{2})
+        end
+
+        %-----------------------------------------------------------------%
+        function croquiFile = exportCroquiImage(app, manualTable)
+            % Imagem do que está em evidência em "AxesContainer". Se "manualTable" 
+            % possuir medidas de outras estações, o mapa é temporariamente 
+            % substituído por um com todas as estações e as suas medidas, 
+            % sendo restaurado ao final (inclusive em caso de erro).
+            croquiFile = '';
+
+            if any(manualTable.Station ~= int32(app.StationId))
+                axesLimits = {app.UIAxes.LatitudeLimits, app.UIAxes.LongitudeLimits};
+                restoreObj = onCleanup(@() restoreVisibleStationPlot(app, axesLimits));
+
+                plotAllStations(app, manualTable)
+                drawnow
+            else
+                ensureMeasuresVisible(app)
+            end
             pause(0.100)
 
             try
@@ -991,10 +1074,10 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function outputFiles = exportMeasurements(app, manualTable)
-            % A planilha comporta uma única estação e um único sensor: havendo 
-            % mais de um conjunto, é gerado um arquivo por conjunto (sufixo 
-            % numérico). Os dados da estação não constam em "manualTable", 
-            % sendo obtidos por "exportStationInfo".
+            % A planilha comporta um único sensor (e uma ou mais estações): havendo 
+            % mais de um, é gerado um arquivo por sensor (sufixo numérico). Os 
+            % dados das estações não constam em "manualTable", sendo obtidos 
+            % por "exportStationTable".
             outputFiles   = {};
             appName       = class.Constants.appName;
             nameFormatMap = {'*.xlsx', 'Excel (*.xlsx)'};
@@ -1010,7 +1093,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 outputFile = [outputFile '.xlsx'];
             end
 
-            groupKeys = strcat(string(manualTable.Station), '|', string(manualTable.SIADS), '|', string(manualTable.SerialNumber));
+            groupKeys = string(manualTable.SIADS);
             [~, ~, groupIdxs] = unique(groupKeys, 'stable');
             numGroups = max(groupIdxs);
 
@@ -1019,7 +1102,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             croquiFile = '';
             try
                templateFile = model.ManualMeasurementFile.templateFile(app.mainApp.rootFolder);
-               croquiFile   = exportCroquiImage(app);
+               croquiFile   = exportCroquiImage(app, manualTable);
 
                for ii = 1:numGroups
                     groupFile = outputFile;
@@ -1028,9 +1111,9 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                         groupFile = fullfile(folder, sprintf('%s_%d%s', name, ii, ext));
                     end
 
-                    groupTable  = manualTable(groupIdxs == ii, :);
-                    stationInfo = exportStationInfo(app, groupTable);
-                    model.ManualMeasurementFile.write(groupTable, stationInfo, app.mainApp.projectData, app.Context, groupFile, templateFile, croquiFile)
+                    groupTable   = manualTable(groupIdxs == ii, :);
+                    stationTable = exportStationTable(app, groupTable);
+                    model.ManualMeasurementFile.write(groupTable, stationTable, app.mainApp.projectData, app.Context, groupFile, templateFile, croquiFile)
                     outputFiles{end+1} = groupFile; %#ok<AGROW>
                end
             catch ME
@@ -1053,7 +1136,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             ipcMainMatlabCallsHandler(app.mainApp, app, 'onUpdateLastVisitedFolder', fileFolder)
 
             if ~isempty(app.AddedMeas.Children)
-                userSelection = ui.Dialog(app.UIFigure, 'uiconfirm', 'A estação da planilha será carregada e as medidas já registradas para o mesmo sensor serão substituídas pelas da planilha. Deseja continuar?', {'Sim', 'Não'}, 2, 2);
+                userSelection = ui.Dialog(app.UIFigure, 'uiconfirm', 'A(s) estação(ões) da planilha serão carregadas e as suas medidas adicionadas às já registradas no projeto (medidas idênticas são desconsideradas). Deseja continuar?', {'Sim', 'Não'}, 2, 2);
                 if userSelection == "Não"
                     return
                 end
@@ -1063,13 +1146,9 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             try
                 data = model.ManualMeasurementFile.read(fileFullPath);
-                if isnan(data.Station) || isnan(data.StationLatitude) || isnan(data.StationLongitude)
-                    error('Não foi possível identificar o nº e as coordenadas da estação na planilha.')
-                end
                 applyImportedData(app, data)
 
             catch ME
-                struct2table(ME.stack)
                 ui.Dialog(app.UIFigure, 'error', ME.message);
             end
 
@@ -1078,48 +1157,79 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function applyImportedData(app, data)
-            % A estação é buscada na tabela de referência do PM-RNI. Caso não 
-            % seja localizada, são utilizados os dados da própria planilha.
-            stationTable = app.mainApp.projectData.modules.MONITORINGPLAN.stationTable;
-            stationIdx   = find(stationTable.("Estação") == int32(data.Station), 1);
+            % A planilha pode conter medidas de várias estações, todas registradas 
+            % no projeto (medidas idênticas, de mesmo "Hash", são descartadas). 
+            % Na janela é exibida a primeira estação da planilha que seja localizada 
+            % na tabela de referência do PM-RNI ou que possua coordenadas.
+            displayIdx = [];
+            stationIdx = [];
+            for ii = 1:height(data.Stations)
+                stationIdx = importedStationIndex(app, data.Stations.Station(ii));
+                if ~isempty(stationIdx) || ~any(isnan([data.Stations.Latitude(ii), data.Stations.Longitude(ii)]))
+                    displayIdx = ii;
+                    break
+                end
+            end
 
+            if isempty(displayIdx)
+                error('Não foi possível identificar as coordenadas das estações da planilha.')
+            end
+
+            displayStation = data.Stations(displayIdx, :);
             if ~isempty(stationIdx)
                 loadStationData(app, stationIdx)
             else
+                % O serviço é obtido das bases de referência (PM-RNI ou RFDataHub) 
+                % e, na ausência, do cabeçalho da planilha.
+                stationService = referenceStationInfo(app, displayStation.Station).Service;
+                if isempty(stationService)
+                    stationService = data.Service;
+                end
+
                 app.StationIdx = [];
-                app.StationId = data.Station;
-                app.StationLatitude.Value = data.StationLatitude;
-                app.StationLongitude.Value = data.StationLongitude;
-                app.StationInfo = struct('Service', data.Service, 'Entity', data.Entity, 'UD', data.UD, 'Municipality', data.Municipality, 'UF', data.UF);
-                app.StationCoordinates = struct('Latitude', data.StationLatitude, 'Longitude', data.StationLongitude);
+                app.StationId = double(displayStation.Station);
+                app.StationLatitude.Value = displayStation.Latitude;
+                app.StationLongitude.Value = displayStation.Longitude;
+                app.StationInfo = struct('Service', stationService, 'Municipality', displayStation.Municipality{1}, 'UF', displayStation.UF{1});
+                app.StationCoordinates = struct('Latitude', displayStation.Latitude, 'Longitude', displayStation.Longitude);
                 updateStationNumber(app)
                 updateLocationRefresh(app)
                 updateLocationPanelLayout(app, 'off')
             end
             plotStation(app)
 
-            [sensor, siads, serial, msgWarning] = importedEquipment(app, data.Sensor, data.SIADS);
-            importedKey = strjoin(string({sensor, siads, serial}), '|');
+            [sensor, siads, msgWarning] = importedEquipment(app, data.Sensor, data.SIADS);
 
-            % As medidas já registradas para o mesmo sensor são substituídas.
-            allMeasurements = projectMeasurements(app);
-            keepLogical     = true(1, numel(allMeasurements));
-            for ii = 1:numel(allMeasurements)
-                keepLogical(ii) = measurementKey(app, allMeasurements(ii)) ~= importedKey;
+            measurements = data.Measurements;
+            numRows      = height(measurements);
+
+            manualTable = table( ...
+                measurements.Station,       ...
+                repmat({sensor},  numRows, 1), ...
+                repmat({siads},   numRows, 1), ...
+                measurements.Timestamp,     ...
+                measurements.Latitude,      ...
+                measurements.Longitude,     ...
+                measurements.AverageType,   ...
+                measurements.FieldValue,    ...
+                'VariableNames', setdiff(model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT').Properties.VariableNames, 'Hash', 'stable'));
+            manualTable.Timestamp.Format = 'dd/MM/yyyy HH:mm:ss';
+            manualTable = model.ProjectBase.computeHashColumn(manualTable, 'MANUALMEASUREMENT');
+
+            % O registro no projeto substitui os conjuntos (estação + sensor) 
+            % informados. Por isso, as medidas já registradas nos mesmos conjuntos 
+            % são mantidas, descartando-se duplicidades pelo "Hash".
+            projectTable = app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement;
+            if ~isempty(projectTable)
+                projectKeys  = strcat(string(projectTable.Station), '|', string(projectTable.SIADS));
+                importedKeys = unique(strcat(string(manualTable.Station), '|', string(manualTable.SIADS)));
+                manualTable  = [projectTable(ismember(projectKeys, importedKeys), :); manualTable];
             end
-            allMeasurements = allMeasurements(keepLogical);
 
-            for ii = 1:height(data.Measurements)
-                measurement = table2struct(data.Measurements(ii, :));
-                measurement.Sensor = sensor;
-                measurement.SIADS = siads;
-                measurement.SerialNumber = serial;
+            [~, uniqueIdxs] = unique(manualTable.Hash, 'stable');
+            manualTable     = manualTable(uniqueIdxs, :);
 
-                allMeasurements = [allMeasurements, measurement];
-            end
-
-            reference = struct('Sensor', sensor, 'SIADS', siads, 'SerialNumber', serial);
-            syncManualMeasurements(app, reference, allMeasurements)
+            ipcMainMatlabCallsHandler(app.mainApp, app, 'onManualMeasurementChanged', manualTable)
             loadStationMeasurements(app)
 
             % Os campos do sensor e a data da medição são preenchidos para que o 
@@ -1136,12 +1246,22 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         end
 
         %-----------------------------------------------------------------%
-        function [sensor, siads, serial, msgWarning] = importedEquipment(app, sensorText, siads)
+        function stationIdx = importedStationIndex(app, stationId)
+            % Índice da estação na tabela de referência do PM-RNI (vazio se ausente).
+            stationIdx   = [];
+            stationTable = app.mainApp.projectData.modules.MONITORINGPLAN.stationTable;
+
+            if ~isempty(stationTable)
+                stationIdx = find(double(stationTable.("Estação")) == double(stationId), 1);
+            end
+        end
+
+        %-----------------------------------------------------------------%
+        function [sensor, siads, msgWarning] = importedEquipment(app, sensorText, siads)
             % O equipamento é identificado pelo patrimônio SIADS na planilha de 
             % equipamentos. Caso não conste, são mantidos os dados da planilha importada.
             msgWarning = '';
             sensor     = sensorText;
-            serial     = '-';
 
             equipRow = app.EquipmentTable(strcmp(app.EquipmentTable.("Patrimônio SIADS"), char(siads)), :);
             if isempty(equipRow)
@@ -1150,7 +1270,6 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             end
 
             sensor = char(equipRow.MarcaModelo(1));
-            serial = char(equipRow.("Nº de Série")(1));
             siads  = char(equipRow.("Patrimônio SIADS")(1));
         end
     end
