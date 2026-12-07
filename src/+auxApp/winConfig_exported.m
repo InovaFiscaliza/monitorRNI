@@ -87,6 +87,7 @@ classdef winConfig_exported < matlab.apps.AppBase
         SubGrid4                      matlab.ui.container.GridLayout
         reportPanel                   matlab.ui.container.Panel
         reportGrid                    matlab.ui.container.GridLayout
+        MonitoringPlanManualMeasurementTemplate  matlab.ui.control.Hyperlink
         prjFileCompressionMode        matlab.ui.control.DropDown
         prjFileCompressionModeLabel   matlab.ui.control.Label
         reportBinningPanel            matlab.ui.container.Panel
@@ -1008,6 +1009,37 @@ classdef winConfig_exported < matlab.apps.AppBase
             end
 
         end
+
+        % Callback function: MonitoringPlanManualMeasurementTemplate
+        function Config_ManualMeasurementTemplateClicked(app, event)
+            
+            try
+                templateFile = model.ManualMeasurementFile.templateFile(app.mainApp.rootFolder);
+                [~, fileName, fileExt] = fileparts(templateFile);
+
+                % O arquivo existente não é sobrescrito: é acrescido um sufixo numérico
+                % ao nome até que se obtenha um nome inexistente na pasta do usuário.
+                outputName = [fileName fileExt];
+                outputFile = fullfile(app.mainApp.General.fileFolder.userPath, outputName);
+                suffix     = 0;
+                while isfile(outputFile)
+                    suffix     = suffix + 1;
+                    outputName = sprintf('%s (%d)%s', fileName, suffix, fileExt);
+                    outputFile = fullfile(app.mainApp.General.fileFolder.userPath, outputName);
+                end
+
+                [status, msg] = copyfile(templateFile, outputFile);
+                if ~status
+                    error('%s', msg)
+                end
+
+                ui.Dialog(app.UIFigure, 'info', sprintf('Planilha modelo salva na pasta do usuário:\n%s', outputFile));
+
+            catch ME
+                ui.Dialog(app.UIFigure, 'error', ME.message);
+            end
+            
+        end
     end
 
     % Component initialization
@@ -1169,7 +1201,7 @@ classdef winConfig_exported < matlab.apps.AppBase
             % Create SubGrid2
             app.SubGrid2 = uigridlayout(app.SubTab2);
             app.SubGrid2.ColumnWidth = {'1x', 22};
-            app.SubGrid2.RowHeight = {17, 69, 22, 224, 22, '1x'};
+            app.SubGrid2.RowHeight = {17, 69, 22, '1x', 22, 121};
             app.SubGrid2.RowSpacing = 5;
             app.SubGrid2.BackgroundColor = [1 1 1];
 
@@ -1843,7 +1875,7 @@ classdef winConfig_exported < matlab.apps.AppBase
             % Create reportGrid
             app.reportGrid = uigridlayout(app.reportPanel);
             app.reportGrid.ColumnWidth = {110, 110, 110, 110};
-            app.reportGrid.RowHeight = {17, 22, 32, 22, 48, 22, 22};
+            app.reportGrid.RowHeight = {17, 22, 32, 22, 48, 22, 22, 22};
             app.reportGrid.RowSpacing = 5;
             app.reportGrid.BackgroundColor = [1 1 1];
 
@@ -1978,6 +2010,14 @@ classdef winConfig_exported < matlab.apps.AppBase
             app.prjFileCompressionMode.Layout.Row = 7;
             app.prjFileCompressionMode.Layout.Column = 1;
             app.prjFileCompressionMode.Value = 'Não';
+
+            % Create MonitoringPlanManualMeasurementTemplate
+            app.MonitoringPlanManualMeasurementTemplate = uihyperlink(app.reportGrid);
+            app.MonitoringPlanManualMeasurementTemplate.HyperlinkClickedFcn = createCallbackFcn(app, @Config_ManualMeasurementTemplateClicked, true);
+            app.MonitoringPlanManualMeasurementTemplate.FontSize = 11;
+            app.MonitoringPlanManualMeasurementTemplate.Layout.Row = 8;
+            app.MonitoringPlanManualMeasurementTemplate.Layout.Column = [1 3];
+            app.MonitoringPlanManualMeasurementTemplate.Text = 'Download da planilha modelo de registro de medições';
 
             % Create SubTab5
             app.SubTab5 = uitab(app.SubTabGroup);
