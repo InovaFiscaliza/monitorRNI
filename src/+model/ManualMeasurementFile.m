@@ -32,19 +32,13 @@ classdef (Abstract) ManualMeasurementFile
     methods (Static = true)
         %-----------------------------------------------------------------%
         function templateFullPath = templateFile(rootFolder)
-            % Uma cópia em "ProgramData\...\DataBase" tem precedência sobre a que 
-            % acompanha o app ("resources").
+            % Planilha modelo que acompanha o app (pasta "resources").
             fileName = model.ManualMeasurementFile.TEMPLATE_FILE;
-            [~, programDataFolder] = appEngine.util.Path(class.Constants.appName, rootFolder);
+            templateFullPath = fullfile(rootFolder, 'resources', fileName);
 
-            candidates = {fullfile(programDataFolder, 'DataBase', fileName), ...
-                          fullfile(rootFolder, 'resources', fileName)};
-            fileIdx = find(cellfun(@isfile, candidates), 1);
-            if isempty(fileIdx)
+            if ~isfile(templateFullPath)
                 error('model:ManualMeasurementFile:TemplateNotFound', 'Planilha modelo "%s" não encontrada.', fileName)
             end
-
-            templateFullPath = candidates{fileIdx};
         end
 
         %-----------------------------------------------------------------%

@@ -8,8 +8,10 @@ classdef Project < model.ProjectCommon
     %   ├── restart
     %   │   └── contextInitialization
     %   ├── checkIfUpdateNeeded
+    %   │   ├── exportableData
     %   │   └── model.ProjectBase.computeProjectHash
     %   ├── save
+    %   │   ├── exportableData
     %   │   └── model.ProjectBase.computeProjectHash
     %   ├── load
     %   │   └── restart
@@ -33,6 +35,7 @@ classdef Project < model.ProjectCommon
     %   |   └── addAutomaticLocations
     %   └── getCurrentManualLocations
     % PRIVATE
+    %   ├── exportableData
     %   ├── contextInitialization
     %   │   └── initialization (SuperClass)
     %   ├── updateStationTableAnalysis
@@ -77,7 +80,9 @@ classdef Project < model.ProjectCommon
             updateNeeded = false;
             
             if ~isempty(obj.name)
-                currentPrjHash = model.ProjectBase.computeProjectHash(obj.name, obj.file, obj.modules, obj.issueDetails, obj.entityDetails, EMFieldObj);
+                [prjModules, EMFieldObj] = exportableData(obj, EMFieldObj);
+
+                currentPrjHash = model.ProjectBase.computeProjectHash(obj.name, obj.file, prjModules, obj.issueDetails, obj.entityDetails, EMFieldObj);
                 updateNeeded   = ~isequal(obj.hash, currentPrjHash);
 
             else
@@ -87,35 +92,13 @@ classdef Project < model.ProjectCommon
         end
 
         %-----------------------------------------------------------------%
-        function save(obj, context, prjName, prjFile, outputFileCompressionMode, EMFieldObj, reportLocations)
-            arguments
-                obj
-                context (1,:) char {mustBeMember(context, {'MONITORINGPLAN', 'EXTERNALREQUEST'})}
-                prjName
-                prjFile
-                outputFileCompressionMode
-                EMFieldObj
-                reportLocations cell = {}
-            end
-
+        function save(obj, prjName, prjFile, outputFileCompressionMode, EMFieldObj)
             source    = class.Constants.appName;
             type      = 'ProjectData';
             version   = 1;
             userData  = [];
 
-            % Apenas os dados das localidades selecionadas para o relatório são 
-            % exportados: arquivos de medição (todos os contextos) e, no contexto 
-            % "MONITORINGPLAN", também as anotações das estações e as medidas manuais.
-            % O hash considera o que de fato é salvo, de modo que dados não 
-            % exportados sejam sinalizados como alteração pendente.
-            prjModules = obj.modules;
-            EMFieldObj = EMFieldObj(ismember({EMFieldObj.Location}, reportLocations));
-
-            if strcmp(context, 'MONITORINGPLAN')
-                stationTable = prjModules.MONITORINGPLAN.stationTable;
-                prjModules.MONITORINGPLAN.annotationTable    = model.ProjectBase.filterAnnotation(prjModules.MONITORINGPLAN.annotationTable, stationTable, reportLocations);
-                prjModules.MONITORINGPLAN.manualMeasurement  = model.ProjectBase.filterManualMeasurement(prjModules.MONITORINGPLAN.manualMeasurement, stationTable, reportLocations);
-            end
+            [prjModules, EMFieldObj] = exportableData(obj, EMFieldObj);
 
             prjHash   = model.ProjectBase.computeProjectHash(prjName, prjFile, prjModules, obj.issueDetails, obj.entityDetails, EMFieldObj);
             variables = struct( ...
@@ -623,6 +606,25 @@ classdef Project < model.ProjectCommon
 
 
     methods (Access = private)
+        %-----------------------------------------------------------------%
+        % Dados exportados no projeto: arquivos de medição das localidades 
+        % selecionadas para o relatório em qualquer um dos módulos (união das 
+        % "reportLocations" de MONITORINGPLAN e EXTERNALREQUEST) e, no módulo 
+        % "MONITORINGPLAN", também as anotações das estações e as medidas 
+        % manuais relacionadas a essas localidades. O hash considera o que de 
+        % fato é salvo, de modo que dados não exportados não sejam sinalizados 
+        % como alteração pendente.
+        %-----------------------------------------------------------------%
+        function [prjModules, EMFieldObj] = exportableData(obj, EMFieldObj)
+            reportLocations = union(obj.modules.MONITORINGPLAN.reportLocations, obj.modules.EXTERNALREQUEST.reportLocations);
+            EMFieldObj      = EMFieldObj(ismember({EMFieldObj.Location}, reportLocations));
+
+            prjModules   = obj.modules;
+            stationTable = prjModules.MONITORINGPLAN.stationTable;
+            prjModules.MONITORINGPLAN.annotationTable   = model.ProjectBase.filterAnnotation(prjModules.MONITORINGPLAN.annotationTable, stationTable, reportLocations);
+            prjModules.MONITORINGPLAN.manualMeasurement = model.ProjectBase.filterManualMeasurement(prjModules.MONITORINGPLAN.manualMeasurement, stationTable, reportLocations);
+        end
+
         %-----------------------------------------------------------------%
         function contextInitialization(obj, contextList, operationType, generalSettings)
             arguments

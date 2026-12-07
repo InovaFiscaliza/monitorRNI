@@ -285,7 +285,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
             end
 
             if isfile(app.projectData.file)
-                if ~checkIfUpdateNeeded(app.projectData, varargin{:})
+                if ~checkIfUpdateNeeded(app.projectData, varargin{1})
                     msgQuestion = sprintf('Ao que parece, o projeto "<b>%s</b>" não sofreu alterações.<br><br>Deseja continuar mesmo assim?', app.projectData.name);
                     selection   = ui.Dialog(app.UIFigure, "uiconfirm", msgQuestion, {'Sim', 'Não'}, 1, 2);
                     if strcmp(selection, 'Não')
@@ -305,7 +305,7 @@ classdef dockReportLib_exported < matlab.apps.AppBase
                 return
             end
 
-            save(app.projectData, context, projectName, projectFile, app.mainApp.General.reportLib.outputCompressionMode, varargin{:}, checkedLocations)
+            save(app.projectData, projectName, projectFile, app.mainApp.General.reportLib.outputCompressionMode, varargin{:})
             updatePanel(app, context)
 
         end

@@ -1136,7 +1136,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             ipcMainMatlabCallsHandler(app.mainApp, app, 'onUpdateLastVisitedFolder', fileFolder)
 
             if ~isempty(app.AddedMeas.Children)
-                userSelection = ui.Dialog(app.UIFigure, 'uiconfirm', 'A(s) estação(ões) da planilha serão carregadas e as suas medidas adicionadas às já registradas no projeto (medidas idênticas são desconsideradas). Deseja continuar?', {'Sim', 'Não'}, 2, 2);
+                userSelection = ui.Dialog(app.UIFigure, 'uiconfirm', 'As medidas da planilha serão adicionadas às já registradas no projeto (medidas idênticas são desconsideradas). Deseja continuar?', {'Sim', 'Não'}, 2, 2);
                 if userSelection == "Não"
                     return
                 end
@@ -1159,45 +1159,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         function applyImportedData(app, data)
             % A planilha pode conter medidas de várias estações, todas registradas 
             % no projeto (medidas idênticas, de mesmo "Hash", são descartadas). 
-            % Na janela é exibida a primeira estação da planilha que seja localizada 
-            % na tabela de referência do PM-RNI ou que possua coordenadas.
-            displayIdx = [];
-            stationIdx = [];
-            for ii = 1:height(data.Stations)
-                stationIdx = importedStationIndex(app, data.Stations.Station(ii));
-                if ~isempty(stationIdx) || ~any(isnan([data.Stations.Latitude(ii), data.Stations.Longitude(ii)]))
-                    displayIdx = ii;
-                    break
-                end
-            end
-
-            if isempty(displayIdx)
-                error('Não foi possível identificar as coordenadas das estações da planilha.')
-            end
-
-            displayStation = data.Stations(displayIdx, :);
-            if ~isempty(stationIdx)
-                loadStationData(app, stationIdx)
-            else
-                % O serviço é obtido das bases de referência (PM-RNI ou RFDataHub) 
-                % e, na ausência, do cabeçalho da planilha.
-                stationService = referenceStationInfo(app, displayStation.Station).Service;
-                if isempty(stationService)
-                    stationService = data.Service;
-                end
-
-                app.StationIdx = [];
-                app.StationId = double(displayStation.Station);
-                app.StationLatitude.Value = displayStation.Latitude;
-                app.StationLongitude.Value = displayStation.Longitude;
-                app.StationInfo = struct('Service', stationService, 'Municipality', displayStation.Municipality{1}, 'UF', displayStation.UF{1});
-                app.StationCoordinates = struct('Latitude', displayStation.Latitude, 'Longitude', displayStation.Longitude);
-                updateStationNumber(app)
-                updateLocationRefresh(app)
-                updateLocationPanelLayout(app, 'off')
-            end
-            plotStation(app)
-
+            % A estação exibida na janela é mantida, e a árvore de medições é 
+            % atualizada apenas se houver nova medida para ela.
             [sensor, siads, msgWarning] = importedEquipment(app, data.Sensor, data.SIADS);
 
             measurements = data.Measurements;
@@ -1229,30 +1192,31 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             [~, uniqueIdxs] = unique(manualTable.Hash, 'stable');
             manualTable     = manualTable(uniqueIdxs, :);
 
-            ipcMainMatlabCallsHandler(app.mainApp, app, 'onManualMeasurementChanged', manualTable)
-            loadStationMeasurements(app)
+            newMeasurements = manualTable(~ismember(manualTable.Hash, projectTable.Hash), :);
 
-            % Os campos do sensor e a data da medição são preenchidos para que o 
-            % registro de novas medidas prossiga com o mesmo equipamento.
-            setEquipmentFields(app, siads)
-            app.MeasDate.Value = dateshift(data.Measurements.Timestamp(end), 'start', 'day');
-            
-            refreshMeasurementPlot(app)
-            ensureMeasuresVisible(app)
+            if isempty(newMeasurements)
+                ui.Dialog(app.UIFigure, 'info', 'Nenhuma medida nova foi importada, pois todas as medidas da planilha já constam no projeto.');
+            else
+                ipcMainMatlabCallsHandler(app.mainApp, app, 'onManualMeasurementChanged', manualTable)
+
+                if any(double(newMeasurements.Station) == double(app.StationId))
+                    loadStationMeasurements(app)
+
+                    % Os campos do sensor e a data da medição são preenchidos para que o 
+                    % registro de novas medidas prossiga com o mesmo equipamento.
+                    setEquipmentFields(app, siads)
+                    app.MeasDate.Value = dateshift(data.Measurements.Timestamp(end), 'start', 'day');
+
+                    refreshMeasurementPlot(app)
+                    ensureMeasuresVisible(app)
+                end
+
+                stationList = cellstr(string(unique(double(newMeasurements.Station), 'stable')));
+                ui.Dialog(app.UIFigure, 'info', sprintf('Importação de %d medida(s) da(s) estação(ões) %s.', height(newMeasurements), textFormatGUI.cellstr2FriendlyListWithQuotes(stationList)));
+            end
 
             if ~isempty(msgWarning)
                 ui.Dialog(app.UIFigure, 'warning', msgWarning);
-            end
-        end
-
-        %-----------------------------------------------------------------%
-        function stationIdx = importedStationIndex(app, stationId)
-            % Índice da estação na tabela de referência do PM-RNI (vazio se ausente).
-            stationIdx   = [];
-            stationTable = app.mainApp.projectData.modules.MONITORINGPLAN.stationTable;
-
-            if ~isempty(stationTable)
-                stationIdx = find(double(stationTable.("Estação")) == double(stationId), 1);
             end
         end
 
