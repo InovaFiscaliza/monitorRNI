@@ -48,13 +48,7 @@ classdef (Abstract) ProjectBase
                 annotationTable = sortrows(annotationTable, 'Hash');
             end
 
-            hash = Hash.sha1(sprintf('%s - %s - %s - %s - %s - %s', prjName, prjFile, strjoin(hashList, ' - '), jsonencode(annotationTable), jsonencode(prjIssueDetails), jsonencode(prjEntityDetails)));
-
-            % As medidas manuais só compõem o hash quando existem, preservando 
-            % o hash de projetos gerados antes da sua introdução.
-            if ~isempty(manualMeasurementTable)
-                hash = Hash.sha1(sprintf('%s - %s', hash, jsonencode(manualMeasurementTable)));
-            end
+            hash = Hash.sha1(sprintf('%s - %s - %s - %s - %s - %s - %s', prjName, prjFile, strjoin(hashList, ' - '), jsonencode(annotationTable), jsonencode(manualMeasurementTable), jsonencode(prjIssueDetails), jsonencode(prjEntityDetails)));
         end
 
         %-----------------------------------------------------------------%
