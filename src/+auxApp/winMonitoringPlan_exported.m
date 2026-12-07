@@ -205,6 +205,7 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
             appName = class(app);
             elToModify = {
                 app.AxesToolbar;
+                app.LeftPanel;
                 app.AxesRestoreViewButton;
                 app.AxesRegionZoomButton;
                 app.AxesExportGraphicsButton;
@@ -226,6 +227,7 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
             try
                 sendEventToHTMLSource(app.jsBackDoor, 'initializeComponents', { ...
                     struct('appName', appName, 'dataTag', app.AxesToolbar.UserData.id, 'styleImportant', struct('borderTopLeftRadius', '0', 'borderTopRightRadius', '0')), ...
+                    struct('appName', appName, 'dataTag', app.LeftPanel.UserData.id, 'style', struct('borderRadius', '5px')), ...
                     ...
                     struct('appName', appName, 'dataTag', app.LocationListButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Edita lista de localidades sob análise')), ...
                     struct('appName', appName, 'dataTag', app.LeftPanelVisibilityButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Alterna visibilidade do painel')), ...
@@ -259,6 +261,8 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
             if ~strcmp(app.mainApp.executionMode, 'webApp')
                 app.DockUndockButton.Enable = 1;
             end
+
+            app.LeftPanel.BorderColor = [0.8275 0.8275 0.8275];
 
             if app.mainApp.General.context.MONITORINGPLAN.electricFieldStrengthThreshold ~= 14
                 app.UITable.ColumnName{6} = sprintf('QTD.|>%.0fV/m', app.mainApp.General.context.MONITORINGPLAN.electricFieldStrengthThreshold);
@@ -1378,6 +1382,7 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
 
             % Create LeftPanel
             app.LeftPanel = uipanel(app.Document);
+            app.LeftPanel.BorderColor = [0.8275 0.8275 0.8275];
             app.LeftPanel.Layout.Row = [1 4];
             app.LeftPanel.Layout.Column = 1;
 

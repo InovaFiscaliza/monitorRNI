@@ -188,6 +188,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             appName = class(app);
             elToModify = {
                 app.AxesToolbar;
+                app.LeftPanel;
                 app.AxesRestoreViewButton;
                 app.AxesRegionZoomButton;
                 app.AxesExportGraphicsButton;
@@ -210,6 +211,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             try
                 sendEventToHTMLSource(app.jsBackDoor, 'initializeComponents', { ...
                     struct('appName', appName, 'dataTag', app.AxesToolbar.UserData.id, 'styleImportant', struct('borderTopLeftRadius', '0', 'borderTopRightRadius', '0')), ...
+                    struct('appName', appName, 'dataTag', app.LeftPanel.UserData.id, 'style', struct('borderRadius', '5px')), ...
                     struct('appName', appName, 'dataTag', app.AddNewPointMode.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Alterna visibilidade do painel de inclusão de ponto')), ...
                     struct('appName', appName, 'dataTag', app.AddNewPointConfirm.UserData.id, 'tooltip', struct('defaultPosition', 'top',    'textContent', 'Confirma edição')), ...
                     struct('appName', appName, 'dataTag', app.AddNewPointCancel.UserData.id, 'tooltip', struct('defaultPosition', 'top',    'textContent', 'Cancela edição')), ...
@@ -246,6 +248,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                 app.DockUndockButton.Enable = 1;
             end
 
+            app.LeftPanel.BorderColor = [0.8275 0.8275 0.8275];
             addStyle(app.PointList, uistyle('Interpreter', 'html'))
 
             if app.mainApp.General.context.EXTERNALREQUEST.electricFieldStrengthThreshold ~= 14
@@ -1411,6 +1414,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
             % Create LeftPanel
             app.LeftPanel = uipanel(app.Document);
+            app.LeftPanel.BorderColor = [0.8275 0.8275 0.8275];
             app.LeftPanel.Layout.Row = [1 4];
             app.LeftPanel.Layout.Column = 1;
 
