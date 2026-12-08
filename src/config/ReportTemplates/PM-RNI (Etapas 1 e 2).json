@@ -598,7 +598,7 @@
                                 "Width": "auto"
                             }
                         ],
-                        "Intro": "{\"Type\":\"Paragraph\",\"Text\":\"Adicionalmente, foram efetuadas medições fixas no entorno das estações, cujos resultados são apresentados na tabela abaixo.\"}",
+                        "Intro": "{\"Type\":\"Paragraph\",\"Text\":\"Adicionalmente, foram efetuadas medições fixas utilizando sonda portátil no entorno de pontos de interesse, cujos resultados são apresentados na tabela abaixo.\"}",
                         "Error": [],
                         "LineBreak": 1
                     }
@@ -610,7 +610,7 @@
                         "Source": "img_Plot",
                         "Name": "ManualMeasurement",
                         "Layout": "1",
-                        "Caption": "Disposição georreferenciada das estações e dos respectivos locais de medição.",
+                        "Caption": "Disposição georreferenciada dos pontos de interesse e dos respectivos locais de medição.",
                         "Settings": {
                             "Width": "75%",
                             "Height": "auto"

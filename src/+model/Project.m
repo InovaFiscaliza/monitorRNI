@@ -664,6 +664,7 @@ classdef Project < model.ProjectCommon
                             case 'EXTERNALREQUEST'
                                 obj.modules.EXTERNALREQUEST.pointsTable    = [];
                                 obj.modules.EXTERNALREQUEST.pointsTable_I  = [];
+                                obj.modules.EXTERNALREQUEST.manualMeasurement = model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT');
                         end
                     end
 
@@ -715,8 +716,10 @@ classdef Project < model.ProjectCommon
                                 stationTable_I = obj.modules.MONITORINGPLAN.stationTable_I;
                                 referenceData  = obj.modules.MONITORINGPLAN.referenceData;
                                 manualMeasurement = obj.modules.MONITORINGPLAN.manualMeasurement;
+
                             case 'EXTERNALREQUEST'
                                 pointsTable_I  = obj.modules.EXTERNALREQUEST.pointsTable_I;
+                                manualMeasurement = obj.modules.EXTERNALREQUEST.manualMeasurement;
                         end
 
                         contextInitialization(obj, {context}, 'AppStarted', generalSettings)
@@ -727,13 +730,15 @@ classdef Project < model.ProjectCommon
 
                         switch context
                             case 'MONITORINGPLAN'
-                                obj.modules.MONITORINGPLAN.stationTable    = stationTable_I;
-                                obj.modules.MONITORINGPLAN.stationTable_I  = stationTable_I;
-                                obj.modules.MONITORINGPLAN.referenceData   = referenceData;
+                                obj.modules.MONITORINGPLAN.stationTable      = stationTable_I;
+                                obj.modules.MONITORINGPLAN.stationTable_I    = stationTable_I;
+                                obj.modules.MONITORINGPLAN.referenceData     = referenceData;
                                 obj.modules.MONITORINGPLAN.manualMeasurement = manualMeasurement;
+
                             case 'EXTERNALREQUEST'
-                                obj.modules.EXTERNALREQUEST.pointsTable    = pointsTable_I;
-                                obj.modules.EXTERNALREQUEST.pointsTable_I  = pointsTable_I;
+                                obj.modules.EXTERNALREQUEST.pointsTable      = pointsTable_I;
+                                obj.modules.EXTERNALREQUEST.pointsTable_I    = pointsTable_I;
+                                obj.modules.EXTERNALREQUEST.manualMeasurement = manualMeasurement;
                         end
                     end
 
