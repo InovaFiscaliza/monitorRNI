@@ -1576,6 +1576,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             % Create StationLocationPanel
             app.StationLocationPanel = uipanel(app.GridLayout);
+            app.StationLocationPanel.AutoResizeChildren = 'off';
             app.StationLocationPanel.Layout.Row = 3;
             app.StationLocationPanel.Layout.Column = [1 2];
 
@@ -1633,6 +1634,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             % Create SensorPanel
             app.SensorPanel = uipanel(app.GridLayout);
+            app.SensorPanel.AutoResizeChildren = 'off';
             app.SensorPanel.Layout.Row = 5;
             app.SensorPanel.Layout.Column = [1 2];
 
@@ -1709,6 +1711,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             % Create MeasPanel
             app.MeasPanel = uipanel(app.GridLayout);
+            app.MeasPanel.AutoResizeChildren = 'off';
             app.MeasPanel.Layout.Row = 7;
             app.MeasPanel.Layout.Column = [1 2];
 

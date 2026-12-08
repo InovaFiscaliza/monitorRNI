@@ -376,6 +376,7 @@ classdef dockStationInfo_exported < matlab.apps.AppBase
 
             % Create StationPanel
             app.StationPanel = uipanel(app.GridLayout);
+            app.StationPanel.AutoResizeChildren = 'off';
             app.StationPanel.Layout.Row = 3;
             app.StationPanel.Layout.Column = [1 3];
 

@@ -1762,6 +1762,7 @@ classdef winConfig_exported < matlab.apps.AppBase
 
             % Create SubTab4
             app.SubTab4 = uitab(app.SubTabGroup);
+            app.SubTab4.AutoResizeChildren = 'off';
             app.SubTab4.Title = 'PROJETO';
 
             % Create SubGrid4
@@ -1790,6 +1791,7 @@ classdef winConfig_exported < matlab.apps.AppBase
 
             % Create eFiscalizaPanel
             app.eFiscalizaPanel = uipanel(app.SubGrid4);
+            app.eFiscalizaPanel.AutoResizeChildren = 'off';
             app.eFiscalizaPanel.Layout.Row = 2;
             app.eFiscalizaPanel.Layout.Column = [1 2];
 
@@ -1868,6 +1870,7 @@ classdef winConfig_exported < matlab.apps.AppBase
 
             % Create reportPanel
             app.reportPanel = uipanel(app.SubGrid4);
+            app.reportPanel.AutoResizeChildren = 'off';
             app.reportPanel.BackgroundColor = [1 1 1];
             app.reportPanel.Layout.Row = 4;
             app.reportPanel.Layout.Column = [1 2];
