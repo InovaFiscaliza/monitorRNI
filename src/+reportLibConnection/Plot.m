@@ -142,24 +142,36 @@ classdef (Abstract) Plot
 
         %-----------------------------------------------------------------%
         function [stationTable, measTable] = ManualMeasurementData(reportInfo, analyzedData)
-            % "stationTable": estações com medidas manuais (colunas "Station", 
-            % "Latitude" e "Longitude"). "measTable": as medidas ("Latitude", 
-            % "Longitude" e "FieldValue").
+            % "stationTable": locais com medidas manuais (colunas "Station", 
+            % "Latitude" e "Longitude"; "Station" ≤ 0 para ponto crítico). 
+            % "measTable": as medidas ("Latitude", "Longitude" e "FieldValue").
             manualTable  = reportLibConnection.Table.ManualMeasurementByLocation(reportInfo, analyzedData);
-            refTable     = analyzedData.InfoSet.stationTable;
 
-            stationIds   = unique(double(manualTable.Station), 'stable');
+            [~, firstIdxs] = unique(manualTable.ID, 'stable');
             stationTable = table( ...
-                stationIds, nan(numel(stationIds), 1), nan(numel(stationIds), 1), ...
+                double(manualTable.Station(firstIdxs)), nan(numel(firstIdxs), 1), nan(numel(firstIdxs), 1), ...
                 'VariableNames', {'Station', 'Latitude', 'Longitude'} ...
             );
 
-            for ii = 1:numel(stationIds)
-                refIdx = find(double(refTable.("Estação")) == stationIds(ii), 1);
-                if ~isempty(refIdx)
-                    stationTable.Latitude(ii)  = refTable.("Latitude")(refIdx);
-                    stationTable.Longitude(ii) = refTable.("Longitude")(refIdx);
-                end
+            switch reportInfo.Context
+                case 'MONITORINGPLAN'
+                    refTable = analyzedData.InfoSet.stationTable;
+
+                    for ii = 1:height(stationTable)
+                        refIdx = find(double(refTable.("Estação")) == stationTable.Station(ii), 1);
+                        if ~isempty(refIdx)
+                            stationTable.Latitude(ii)  = refTable.("Latitude")(refIdx);
+                            stationTable.Longitude(ii) = refTable.("Longitude")(refIdx);
+                        end
+                    end
+
+                case 'EXTERNALREQUEST'
+                    refTable = analyzedData.InfoSet.pointsTable;
+                    refIDs   = reportLibConnection.Table.manualMeasurementIDs(refTable, "Station", "Latitude", "Longitude");
+
+                    [isFound, refIdxs] = ismember(manualTable.ID(firstIdxs), refIDs);
+                    stationTable.Latitude(isFound)  = refTable.Latitude(refIdxs(isFound));
+                    stationTable.Longitude(isFound) = refTable.Longitude(refIdxs(isFound));
             end
 
             measTable = table( ...

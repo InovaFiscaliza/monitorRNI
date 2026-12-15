@@ -87,7 +87,8 @@ classdef Project < model.ProjectCommon
 
             else
                 % Medidas manuais registradas sem que o projeto tenha sido salvo.
-                updateNeeded = ~isempty(obj.modules.MONITORINGPLAN.manualMeasurement);
+                updateNeeded = ~isempty(obj.modules.MONITORINGPLAN.manualMeasurement) || ...
+                               ~isempty(obj.modules.EXTERNALREQUEST.manualMeasurement);
             end
         end
 
@@ -200,8 +201,14 @@ classdef Project < model.ProjectCommon
                                 obj.modules.(context).reportLocations = prjData.variables.modules.(context).reportLocations;
                             end
 
+                            % Tabelas salvas antes da inclusão dos campos "ID", "Type" e 
+                            % "Height" não são compatíveis e, por isso, não são carregadas.
                             if isfield(prjData.variables.modules.(context), 'manualMeasurement')
-                                obj.modules.(context).manualMeasurement = prjData.variables.modules.(context).manualMeasurement;
+                                manualTable = prjData.variables.modules.(context).manualMeasurement;
+
+                                if all(ismember(obj.modules.(context).manualMeasurement.Properties.VariableNames, manualTable.Properties.VariableNames))
+                                    obj.modules.(context).manualMeasurement = manualTable;
+                                end
                             end
 
                             obj.modules.(context).uploadedFiles = [prjData.variables.modules.(context).uploadedFiles, obj.modules.(context).uploadedFiles];
@@ -309,32 +316,80 @@ classdef Project < model.ProjectCommon
         %-----------------------------------------------------------------%
         % ## MANUAL MEASUREMENTS ##
         %-----------------------------------------------------------------%
-        function addManualMeasurement(obj, newMeasurements)
-            % As medidas de um mesmo conjunto (estação+sensor) substituem as 
+        function addManualMeasurement(obj, context, newMeasurements)
+            % As medidas de um mesmo conjunto (local+sensor) substituem as 
             % registradas anteriormente, evitando duplicidade quando o usuário
-            % salva novamente os dados de uma mesma estação. Medidas idênticas 
-            % (mesmo "Hash") são descartadas.
-            currentTable = obj.modules.MONITORINGPLAN.manualMeasurement;
+            % salva novamente os dados de um mesmo local (estação ou ponto 
+            % crítico). Medidas idênticas (mesmo "Hash") são descartadas.
+            currentTable = obj.modules.(context).manualMeasurement;
 
             if ~isempty(currentTable)
-                currentKeys = strcat(string(currentTable.Station), '|', string(currentTable.SIADS));
-                newKeys     = unique(strcat(string(newMeasurements.Station), '|', string(newMeasurements.SIADS)));
+                currentKeys = strcat(string(currentTable.ID), '|', string(currentTable.SIADS));
+                newKeys     = unique(strcat(string(newMeasurements.ID), '|', string(newMeasurements.SIADS)));
                 currentTable(ismember(currentKeys, newKeys), :) = [];
             end
 
-            manualTable = sortrows([currentTable; newMeasurements], {'Station', 'SIADS', 'Timestamp'});
+            manualTable = sortrows([currentTable; newMeasurements], {'ID', 'SIADS', 'Timestamp'});
             [~, uniqueIdxs] = unique(manualTable.Hash, 'stable');
 
-            obj.modules.MONITORINGPLAN.manualMeasurement = manualTable(uniqueIdxs, :);
+            obj.modules.(context).manualMeasurement = manualTable(uniqueIdxs, :);
         end
 
         %-----------------------------------------------------------------%
-        function removeManualMeasurement(obj, station, siads)
-            currentTable = obj.modules.MONITORINGPLAN.manualMeasurement;
-            isRemoved    = currentTable.Station == station & ...
+        function removeManualMeasurement(obj, context, id, siads)
+            currentTable = obj.modules.(context).manualMeasurement;
+            isRemoved    = strcmp(currentTable.ID, id) & ...
                            string(currentTable.SIADS) == string(siads);
 
-            obj.modules.MONITORINGPLAN.manualMeasurement(isRemoved, :) = [];
+            obj.modules.(context).manualMeasurement(isRemoved, :) = [];
+        end
+
+        %-----------------------------------------------------------------%
+        function referenceTable = manualMeasurementReference(obj, context)
+            % Locais (estações do PM-RNI ou pontos da demanda externa) passíveis 
+            % de medida manual, na ordem das linhas de "stationTable" ou 
+            % "pointsTable". "ID" e "Type" seguem model.ProjectBase.manualMeasurementID, 
+            % a partir das coordenadas de referência (nem sempre as atuais, caso a 
+            % estação tenha sido editada): "Lat" e "Long" para estações e
+            % "Latitude" e "Longitude" para pontos, que não são editáveis.
+            % "Latitude" e "Longitude" retornam os valores atuais.
+            referenceTable = table( ...
+                'Size', [0, 5], ...
+                'VariableTypes', {'cell', 'cell', 'int32', 'double', 'double'}, ...
+                'VariableNames', {'ID', 'Type', 'Station', 'Latitude', 'Longitude'});
+
+            switch context
+                case 'MONITORINGPLAN'
+                    sourceTable = obj.modules.MONITORINGPLAN.stationTable;
+                    if isempty(sourceTable)
+                        return
+                    end
+
+                    stationList = double(sourceTable.("Estação"));
+                    idLatitude  = sourceTable.("Lat");
+                    idLongitude = sourceTable.("Long");
+
+                case 'EXTERNALREQUEST'
+                    sourceTable = obj.modules.EXTERNALREQUEST.pointsTable;
+                    if isempty(sourceTable)
+                        return
+                    end
+
+                    stationList = double(sourceTable.Station);
+                    idLatitude  = sourceTable.Latitude;
+                    idLongitude = sourceTable.Longitude;
+            end
+
+            numRows = numel(stationList);
+            idList   = cell(numRows, 1);
+            typeList = cell(numRows, 1);
+            for ii = 1:numRows
+                [idList{ii}, typeList{ii}] = model.ProjectBase.manualMeasurementID(stationList(ii), idLatitude(ii), idLongitude(ii));
+            end
+
+            referenceTable = table( ...
+                idList, typeList, int32(stationList), sourceTable.Latitude, sourceTable.Longitude, ...
+                'VariableNames', {'ID', 'Type', 'Station', 'Latitude', 'Longitude'});
         end
 
         %-----------------------------------------------------------------%
@@ -411,6 +466,13 @@ classdef Project < model.ProjectCommon
 
                 case 'onPointRemoved'
                     index = varargin{1};
+
+                    % As medidas manuais do ponto removido deixam de ter referência.
+                    removedPoint = obj.modules.EXTERNALREQUEST.pointsTable_I(index, :);
+                    removedID    = model.ProjectBase.manualMeasurementID(double(removedPoint.Station), removedPoint.Latitude, removedPoint.Longitude);
+                    manualTable  = obj.modules.EXTERNALREQUEST.manualMeasurement;
+                    obj.modules.EXTERNALREQUEST.manualMeasurement = manualTable(~strcmp(manualTable.ID, removedID), :);
+
                     obj.modules.EXTERNALREQUEST.pointsTable_I(index, :) = [];
                     obj.modules.EXTERNALREQUEST.pointsTable(index, :)   = [];
             end

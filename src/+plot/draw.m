@@ -29,8 +29,8 @@ classdef (Abstract) draw
             % (marcador e círculo no entorno) possui cor própria, de forma a ser 
             % distinguida no mapa e na legenda.
             %
-            % • stationTable: tabela com as colunas "Station", "Latitude" e 
-            %   "Longitude" (estações com coordenadas NaN são omitidas).
+            % • stationTable: tabela com as colunas "Station" (≤ 0 para ponto crítico), 
+            %   "Latitude" e "Longitude" (locais com coordenadas NaN são omitidos).
             % • measurementTable: tabela com as colunas "Latitude", "Longitude" e "FieldValue".
             % • limits: {latitudeLimits, longitudeLimits} que abrangem estações 
             %   (com o raio do círculo) e medidas, a critério do chamador aplicar
@@ -56,11 +56,17 @@ classdef (Abstract) draw
                     'FaceSelectable', 0, 'InteractionsAllowed', 'none', 'Tag', 'Station' ...
                 );
 
+                if stationTable.Station(stationIdx) > 0
+                    displayName = sprintf('Estação nº %d', stationTable.Station(stationIdx));
+                else
+                    displayName = sprintf('Ponto Crítico (%.6f, %.6f)', stationLatitude, stationLongitude);
+                end
+
                 hStation = geoscatter(hAxes, stationLatitude, stationLongitude, 300, ...
                     'Marker', '^', 'MarkerFaceColor', stationColors(stationIdx,:), ...
                     'MarkerEdgeColor', stationColors(stationIdx,:), ...
                     'SizeData', generalSettings.plot.selectedStation.size, ...
-                    'DisplayName', sprintf('Estação nº %d', stationTable.Station(stationIdx)), 'Tag', 'Station' ...
+                    'DisplayName', displayName, 'Tag', 'Station' ...
                 );
                 plot.datatip.Template(hStation, 'Coordinates')
             end

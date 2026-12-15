@@ -380,7 +380,7 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
                 end
 
                 % Estações com medidas inseridas manualmente (auxApp.dockManualMeasurement).
-                manualStations = app.projectData.modules.MONITORINGPLAN.manualMeasurement.Station;
+                manualStations = app.projectData.modules.(app.Context).manualMeasurement.Station;
                 manualRowIdxs  = find(ismember(double(app.UITable.Data.("Estação")), manualStations));
 
                 if ~isempty(manualRowIdxs)
@@ -1383,7 +1383,6 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
             % Create LeftPanel
             app.LeftPanel = uipanel(app.Document);
             app.LeftPanel.AutoResizeChildren = 'off';
-            app.LeftPanel.BorderColor = [0.8275 0.8275 0.8275];
             app.LeftPanel.Layout.Row = [1 4];
             app.LeftPanel.Layout.Column = 1;
 

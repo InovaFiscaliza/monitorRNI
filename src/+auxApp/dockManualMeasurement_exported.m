@@ -13,14 +13,17 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         AddMeasButtonLabel        matlab.ui.control.Label
         MeasPanel                 matlab.ui.container.Panel
         MeasGrid                  matlab.ui.container.GridLayout
-        MeasLevel                 matlab.ui.control.NumericEditField
-        MeasLevelLabel            matlab.ui.control.Label
-        MeasAverageType           matlab.ui.control.DropDown
-        MeasAverageTypeLabel      matlab.ui.control.Label
+        GridLayout2               matlab.ui.container.GridLayout
+        Altura                    matlab.ui.control.Label
+        AlturaEditField           matlab.ui.control.NumericEditField
         MeasLongitude             matlab.ui.control.NumericEditField
         MeasLongitudeLabel        matlab.ui.control.Label
         MeasLatitude              matlab.ui.control.NumericEditField
         MeasLatitudeLabel         matlab.ui.control.Label
+        MeasLevel                 matlab.ui.control.NumericEditField
+        MeasLevelLabel            matlab.ui.control.Label
+        MeasAverageType           matlab.ui.control.DropDown
+        MeasAverageTypeLabel      matlab.ui.control.Label
         MeasTime                  matlab.ui.control.EditField
         MeasTimeLabel             matlab.ui.control.Label
         MeasDate                  matlab.ui.control.DatePicker
@@ -81,6 +84,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         StationId = NaN
         StationIdx = []
+        PointId = ''
+        PointType = 'Estação'
         StationCoordinates = struct('Latitude', NaN, 'Longitude', NaN)
         IsStationEditing = false
     end
@@ -129,6 +134,10 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             limits = [datetime([2024 1 1]), datetime('tomorrow')-seconds(1)];
             app.MeasDate.Limits = limits;
 
+            % Altura da sonda: campo obrigatório (validado em addMeasurement).
+            app.Altura.Text = 'Altura:';
+            set(app.AlturaEditField, 'Limits', [0 Inf], 'ValueDisplayFormat', '%.1f', 'AllowEmpty', 'on', 'Value', [])
+
             loadEquipmentTable(app)
             loadSelectedStation(app, stationIdx)
 
@@ -147,9 +156,10 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             generalSettings = app.mainApp.General;
             latitude  = app.StationLatitude.Value;
             longitude = app.StationLongitude.Value;
-            DIST_km   = generalSettings.context.MONITORINGPLAN.maxMeasurementDistanceKm;
+            DIST_km   = generalSettings.context.(app.Context).maxMeasurementDistanceKm;
 
-            % Círculo entorno da estação, igual ao exibido em auxApp.winMonitoringPlan.
+            % Círculo entorno da estação, igual ao exibido em auxApp.winMonitoringPlan 
+            % (ou do ponto, em auxApp.winExternalRequest).
             drawcircle(app.UIAxes,                                  ...
                 'Position',       [latitude, longitude],            ...
                 'Radius',         km2deg(DIST_km),                  ...
@@ -164,7 +174,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 'MarkerFaceColor', generalSettings.plot.selectedStation.color, ...
                 'MarkerEdgeColor', generalSettings.plot.selectedStation.color, ...
                 'SizeData',        generalSettings.plot.selectedStation.size,  ...
-                'DisplayName',     sprintf('Estação nº %d', app.StationId), ...
+                'DisplayName',     locationDisplayName(app), ...
                 'Tag',             'Station');
             plot.datatip.Template(hPlot, 'Coordinates')
 
@@ -265,7 +275,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                                      'VariableNames', {'Latitude', 'Longitude', 'FieldValue'});
 
                 % Os círculos são coloridos pelo valor da medida, como em auxApp.winMonitoringPlan.
-                plot.draw.Measures(app.UIAxes, measTable, app.mainApp.General.context.MONITORINGPLAN.electricFieldStrengthThreshold, app.mainApp.General);
+                plot.draw.Measures(app.UIAxes, measTable, app.mainApp.General.context.(app.Context).electricFieldStrengthThreshold, app.mainApp.General);
             end
 
             plot.axes.StackingOrder.execute(app.UIAxes, 'ManualMeasurement')
@@ -375,21 +385,30 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         end
 
         %-----------------------------------------------------------------%
-        function loadStationData(app, stationIdx)
-            % Os dados da estação são provenientes da linha selecionada em 
-            % auxApp.winMonitoringPlan. O nº da estação é exibido em "StationNumber" 
-            % e mantido para registro das medidas.
-            stationTable = app.mainApp.projectData.modules.MONITORINGPLAN.stationTable;
+        function loadStationData(app, rowIdx)
+            % Os dados do local (estação ou ponto crítico) são provenientes da 
+            % linha selecionada em auxApp.winMonitoringPlan (tabela de estações) 
+            % ou em auxApp.winExternalRequest (tabela de pontos). O nº da estação e o 
+            % ID do local são mantidos para registro das medidas ("Station" é -1 
+            % para ponto crítico).
+            referenceTable = manualMeasurementReference(app.mainApp.projectData, app.Context);
 
-            app.StationIdx              = stationIdx;
-            app.StationId               = double(stationTable.("Estação")(stationIdx));
-            app.StationLatitude.Value        = stationTable.("Latitude")(stationIdx);
-            app.StationLongitude.Value       = stationTable.("Longitude")(stationIdx);
+            app.StationIdx = rowIdx;
+            app.StationId  = double(referenceTable.Station(rowIdx));
+            app.PointId    = referenceTable.ID{rowIdx};
+            app.PointType  = referenceTable.Type{rowIdx};
+            app.StationLatitude.Value  = referenceTable.Latitude(rowIdx);
+            app.StationLongitude.Value = referenceTable.Longitude(rowIdx);
 
+            stationInfo = referenceStationInfo(app, app.PointId, app.StationId);
             app.StationInfo = struct( ...
-                'Service',      char(string(stationTable.("Serviço")(stationIdx))),   ...
-                'Municipality', char(string(stationTable.("Município")(stationIdx))), ...
-                'UF',           char(string(stationTable.("UF")(stationIdx))));
+                'Service',      stationInfo.Service,      ...
+                'Municipality', stationInfo.Municipality, ...
+                'UF',           stationInfo.UF);
+
+            % A edição das coordenadas é restrita às estações do PM-RNI, já que 
+            % as dos pontos da demanda externa não são editáveis.
+            app.ToggleEditMode.Visible = strcmp(app.Context, 'MONITORINGPLAN');
 
             app.StationCoordinates = struct('Latitude', app.StationLatitude.Value, 'Longitude', app.StationLongitude.Value);
             updateStationNumber(app)
@@ -399,17 +418,48 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function updateStationNumber(app)
-            app.Title.Text{1} = sprintf('<b>Registro manual de medições em torno da Estação nº %d</b>', app.StationId);
+            switch app.Context
+                case 'MONITORINGPLAN'
+                    introText = 'Registre, importe e exporte medidas pontuais feitas no entorno da estação para compor a análise do PM-RNI';
+                case 'EXTERNALREQUEST'
+                    introText = 'Registre, importe e exporte medidas pontuais feitas no entorno do local para compor a análise da demanda externa';
+            end
+
+            titleText = 'Registro manual de medições';
+
+            app.Title.Text{1} = sprintf('<b>%s</b>', titleText);
+            app.Title.Text{2} = sprintf('<font style="font-size: 11px;">%s</font>', introText);
+        end
+
+        %-----------------------------------------------------------------%
+        function text = locationDisplayName(app)
+            % "Estação nº 123" ou "Ponto Crítico (lat, long)", como exibido na legenda do mapa.
+            if app.StationId > 0
+                text = sprintf('Estação nº %d', app.StationId);
+            else
+                text = sprintf('Ponto Crítico (%.6f, %.6f)', app.StationLatitude.Value, app.StationLongitude.Value);
+            end
+        end
+
+        %-----------------------------------------------------------------%
+        function text = locationReference(app)
+            % Referência ao local corrente em mensagens: "a estação nº 123" ou "o ponto crítico".
+            if app.StationId > 0
+                text = sprintf('a estação nº %d', app.StationId);
+            else
+                text = 'o ponto crítico';
+            end
         end
 
         %-----------------------------------------------------------------%
         function updateLocationRefresh(app)
             % O ícone é exibido apenas quando as coordenadas da estação diferem 
             % das constantes em base ("Lat" e "Long"). Estações importadas de 
-            % planilha e ausentes da tabela de referência não possuem registro.
+            % planilha e ausentes da tabela de referência não possuem registro. 
+            % Pontos da demanda externa não possuem coordenadas editáveis.
             isEdited = false;
 
-            if ~isempty(app.StationIdx)
+            if strcmp(app.Context, 'MONITORINGPLAN') && ~isempty(app.StationIdx)
                 stationTable = app.mainApp.projectData.modules.MONITORINGPLAN.stationTable;
                 isEdited = (stationTable.("Lat")(app.StationIdx)  ~= stationTable.("Latitude")(app.StationIdx)) || ...
                            (stationTable.("Long")(app.StationIdx) ~= stationTable.("Longitude")(app.StationIdx));
@@ -419,19 +469,25 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         end
 
         %-----------------------------------------------------------------%
-        function measurements = projectMeasurements(app)
-            % Medidas da estação registradas no projeto 
-            % (app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement).
-            manualTable = app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement;
-            manualTable = manualTable(manualTable.Station == app.StationId, :);
+        function manualTable = projectManualTable(app)
+            manualTable = app.mainApp.projectData.modules.(app.Context).manualMeasurement;
+        end
 
-            measurements = struct('Timestamp', {}, 'Latitude', {}, 'Longitude', {}, 'AverageType', {}, 'FieldValue', {}, 'Sensor', {}, 'SIADS', {});
+        %-----------------------------------------------------------------%
+        function measurements = projectMeasurements(app)
+            % Medidas do local corrente registradas no projeto 
+            % (app.mainApp.projectData.modules.(app.Context).manualMeasurement).
+            manualTable = projectManualTable(app);
+            manualTable = manualTable(strcmp(manualTable.ID, app.PointId), :);
+
+            measurements = struct('Timestamp', {}, 'Latitude', {}, 'Longitude', {}, 'Height', {}, 'AverageType', {}, 'FieldValue', {}, 'Sensor', {}, 'SIADS', {});
 
             for ii = 1:height(manualTable)
                 measurements(ii) = struct( ...
                     'Timestamp', manualTable.Timestamp(ii), ...
                     'Latitude', manualTable.Latitude(ii), ...
                     'Longitude', manualTable.Longitude(ii), ...
+                    'Height', manualTable.Height(ii), ...
                     'AverageType', manualTable.AverageType{ii}, ...
                     'FieldValue', manualTable.FieldValue(ii), ...
                     'Sensor', manualTable.Sensor{ii}, ...
@@ -658,8 +714,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function syncManualMeasurements(app, referenceMeasurements, allMeasurements)
-            % Registra em app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement 
-            % as medidas pertencentes aos conjuntos (estação + sensor, identificado 
+            % Registra em app.mainApp.projectData.modules.(app.Context).manualMeasurement 
+            % as medidas pertencentes aos conjuntos (local + sensor, identificado 
             % pelo patrimônio SIADS) das medidas de referência. Conjuntos que ficaram 
             % sem medidas são removidos do projeto. Por padrão, o universo de 
             % medidas é o da árvore; na inclusão e na importação ele é informado 
@@ -684,9 +740,9 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 group     = allMeasurements(allKeys == refKeys(ii));
 
                 if isempty(group)
-                    ipcMainMatlabCallsHandler(app.mainApp, app, 'onManualMeasurementRemoved', app.StationId, reference.SIADS)
+                    ipcMainMatlabCallsHandler(app.mainApp, app, 'onManualMeasurementRemoved', app.Context, app.PointId, reference.SIADS)
                 else
-                    ipcMainMatlabCallsHandler(app.mainApp, app, 'onManualMeasurementChanged', buildManualTable(app, group))
+                    ipcMainMatlabCallsHandler(app.mainApp, app, 'onManualMeasurementChanged', app.Context, buildManualTable(app, group))
                 end
             end
         end
@@ -721,8 +777,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 invalidFields{end+1} = 'Hora da medição';
             end
 
-            requiredFields = {app.MeasLatitude, app.MeasLongitude, app.MeasAverageType, app.MeasLevel};
-            requiredLabels = {'Latitude', 'Longitude', 'Tipo de média', 'Nível (V/m)'};
+            requiredFields = {app.MeasLatitude, app.MeasLongitude, app.AlturaEditField, app.MeasAverageType, app.MeasLevel};
+            requiredLabels = {'Latitude', 'Longitude', 'Altura (m)', 'Tipo de média', 'Nível (V/m)'};
             missingFields  = cellfun(@(x) isempty(x.Value), requiredFields);
 
             if any(missingFields)
@@ -747,6 +803,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 'Timestamp',    measuredAt, ...
                 'Latitude',     app.MeasLatitude.Value,  ...
                 'Longitude',    app.MeasLongitude.Value, ...
+                'Height',       app.AlturaEditField.Value, ...
                 'AverageType',  app.MeasAverageType.Value, ...
                 'FieldValue',   app.MeasLevel.Value,    ...
                 'Sensor',       char(equipRow.MarcaModelo(1)),         ...
@@ -755,7 +812,8 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             % Medida idêntica a uma já registrada no projeto (mesmo "Hash") é descartada.
             measurementHash = buildManualTable(app, measurement).Hash{1};
-            if ismember(measurementHash, app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement.Hash)
+            manualTable     = projectManualTable(app);
+            if ismember(measurementHash, manualTable.Hash)
                 ui.Dialog(app.UIFigure, 'warning', 'A medida informada já foi incluída.');
                 return
             end
@@ -769,7 +827,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 editedMeasurement = app.EditingNode.NodeData;
                 referenceMeasurements(end+1) = editedMeasurement;
 
-                editedIdx = find(arrayfun(@(x) isequal(x, editedMeasurement), allMeasurements), 1);
+                editedIdx = find(arrayfun(@(x) isequaln(x, editedMeasurement), allMeasurements), 1);
                 allMeasurements(editedIdx) = [];
             end
             allMeasurements = [allMeasurements, measurement];
@@ -795,6 +853,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             app.MeasLongitude.Value     = measurement.Longitude;
             app.MeasAverageType.Value = measurement.AverageType;
             app.MeasLevel.Value        = measurement.FieldValue;
+            app.AlturaEditField.Value = measurement.Height;
             app.MeasDate.Value = dateshift(measurement.Timestamp, 'start', 'day');
             app.MeasTime.Value          = char(string(measurement.Timestamp, 'HH:mm'));
             setEquipmentFields(app, measurement.SIADS)
@@ -844,42 +903,43 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 '📡 %s (SIADS: %s)<br>' ...
                 '🕒 %s<br>' ...
                 '🌐 (%.6f°, %.6f°)<br>' ...
-                '📊 Média %s<br><br>' ...
-            ], measurement.FieldValue, measurement.Sensor, measurement.SIADS, char(measurement.Timestamp), measurement.Latitude, measurement.Longitude, lower(measurement.AverageType));
+                '📊 Média %s<br>' ...
+                '📏 Altura %.1f m<br><br>' ...
+            ], measurement.FieldValue, measurement.Sensor, measurement.SIADS, char(measurement.Timestamp), measurement.Latitude, measurement.Longitude, lower(measurement.AverageType), measurement.Height);
         end
 
         %-----------------------------------------------------------------%
         function saveMeasurements(app)
             % As medidas já foram registradas no projeto ao serem adicionadas; 
-            % aqui são apenas exportadas para planilha (uma por estação e sensor).
-            % A árvore exibe apenas as medidas da estação corrente, enquanto o 
-            % projeto pode conter medidas de outras estações: nesse caso, o usuário 
-            % escolhe entre exportar só as exibidas ou todas.
+            % aqui são apenas exportadas para planilha (uma por sensor).
+            % A árvore exibe apenas as medidas do local corrente (estação ou ponto 
+            % crítico), enquanto o projeto pode conter medidas de outros locais: 
+            % nesse caso, o usuário escolhe entre exportar só as exibidas ou todas.
             if isempty(app.AddedMeas.Children)
                 manualTable = model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT');
             else
                 manualTable = buildManualTable(app, nodeMeasurements(app));
             end
 
-            projectTable = app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement;
-            otherTable   = projectTable(projectTable.Station ~= int32(app.StationId), :);
+            projectTable = projectManualTable(app);
+            otherTable   = projectTable(~strcmp(projectTable.ID, app.PointId), :);
 
             if ~isempty(otherTable)
                 if isempty(manualTable)
                     msgQuestion = sprintf([ ...
-                        'Não há registro de medições para a estação nº %d. Contudo, o ' ...
-                        'projeto possui outros %d registros relacionados a %d estações.<br><br>' ...
+                        'Não há registro de medições para %s. Contudo, o ' ...
+                        'projeto possui outros %d registros relacionados a %d locais.<br><br>' ...
                         'Deseja gerar a planilha com todos os registros?' ...
-                    ], app.StationId, height(otherTable), numel(unique(otherTable.Station)));
+                    ], locationReference(app), height(otherTable), numel(unique(otherTable.ID)));
 
                     buttonList = {'Todos', 'Cancelar'};
 
                 else
                     msgQuestion = sprintf([ ...
-                        'Há registro de %d medições para a estação nº %d. Além disso, o ' ...
-                        'projeto possui outros %d registros relacionados a %d estações.<br><br>' ...
+                        'Há registro de %d medições para %s. Além disso, o ' ...
+                        'projeto possui outros %d registros relacionados a %d locais.<br><br>' ...
                         'Deseja gerar a planilha com todos os registros?' ...
-                    ], height(manualTable), app.StationId, height(otherTable), numel(unique(otherTable.Station)));
+                    ], height(manualTable), locationReference(app), height(otherTable), numel(unique(otherTable.ID)));
 
                     buttonList = {'Apenas exibidos', 'Todos', 'Cancelar'};
                 end
@@ -909,17 +969,21 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function manualTable = buildManualTable(app, measurements)
-            % Tabela no formato de app.projectData.modules.MONITORINGPLAN.manualMeasurement:
-            % identificação da estação (nº), do sensor e as medidas informadas. 
+            % Tabela no formato de app.projectData.modules.(app.Context).manualMeasurement:
+            % identificação do local (ID, tipo e nº da estação), do sensor e as 
+            % medidas informadas. 
             numRows = numel(measurements);
 
             manualTable = table( ...
-                repmat(int32(app.StationId), numRows, 1), ...
+                repmat({app.PointId},   numRows, 1),       ...
+                repmat({app.PointType}, numRows, 1),       ...
+                repmat(int32(app.StationId), numRows, 1),  ...
                 {measurements.Sensor}',                    ...
                 {measurements.SIADS}',                     ...
                 [measurements.Timestamp]',                 ...
                 [measurements.Latitude]',                  ...
                 [measurements.Longitude]',                 ...
+                [measurements.Height]',                    ...
                 {measurements.AverageType}',               ...
                 [measurements.FieldValue]',                ...
                 'VariableNames', setdiff(model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT').Properties.VariableNames, 'Hash', 'stable'));
@@ -929,20 +993,22 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function stationTable = exportStationTable(app, manualTable)
-            % Dados das estações de "manualTable" (coordenadas, município, UF e 
-            % serviço) que não constam na própria tabela, com uma linha por estação.
-            % Para a estação corrente, são os do formulário; para as demais, os das 
+            % Dados dos locais (estações ou pontos críticos) de "manualTable" 
+            % (coordenadas, município, UF e serviço) que não constam na própria 
+            % tabela, com uma linha por local ("ID").
+            % Para o local corrente, são os do formulário; para os demais, os das 
             % bases de referência (ver referenceStationInfo).
-            stationIds  = unique(manualTable.Station, 'stable');
-            numStations = numel(stationIds);
+            [idList, firstIdxs] = unique(manualTable.ID, 'stable');
+            stationIds          = double(manualTable.Station(firstIdxs));
+            numStations         = numel(idList);
 
             stationTable = table( ...
-                double(stationIds), nan(numStations, 1), nan(numStations, 1), ...
+                idList, stationIds, nan(numStations, 1), nan(numStations, 1), ...
                 repmat({''}, numStations, 1), repmat({''}, numStations, 1), repmat({''}, numStations, 1), ...
-                'VariableNames', {'Station', 'Latitude', 'Longitude', 'Municipality', 'UF', 'Service'});
+                'VariableNames', {'ID', 'Station', 'Latitude', 'Longitude', 'Municipality', 'UF', 'Service'});
 
             for ii = 1:numStations
-                if stationIds(ii) == int32(app.StationId)
+                if strcmp(idList{ii}, app.PointId)
                     stationInfo = struct( ...
                         'Latitude',     app.StationCoordinates.Latitude,  ...
                         'Longitude',    app.StationCoordinates.Longitude, ...
@@ -950,7 +1016,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                         'UF',           app.StationInfo.UF,               ...
                         'Service',      app.StationInfo.Service);
                 else
-                    stationInfo = referenceStationInfo(app, stationIds(ii));
+                    stationInfo = referenceStationInfo(app, idList{ii}, stationIds(ii));
                 end
 
                 stationTable.Latitude(ii)     = stationInfo.Latitude;
@@ -962,37 +1028,57 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         end
 
         %-----------------------------------------------------------------%
-        function stationInfo = referenceStationInfo(app, stationId)
-            % Dados da estação obtidos da tabela de estações do PM-RNI ou, se 
-            % ausente, do RFDataHub (vazios se não localizada em nenhuma das bases).
-            stationInfo  = struct('Latitude', NaN, 'Longitude', NaN, 'Municipality', '', 'UF', '', 'Service', '');
-            stationTable = app.mainApp.projectData.modules.MONITORINGPLAN.stationTable;
+        function stationInfo = referenceStationInfo(app, id, stationId)
+            % Dados do local obtidos do projeto, conforme o contexto: coordenadas 
+            % da tabela de estações do PM-RNI ou da tabela de pontos da demanda 
+            % externa (localizadas pelo "ID") e, para estações (stationId > 0), 
+            % município, UF e serviço da tabela de estações do PM-RNI ou, se 
+            % ausente, do RFDataHub. Locais ausentes do projeto (importados de 
+            % planilha) têm as coordenadas extraídas do próprio "ID" e os demais 
+            % dados vazios se não localizados em nenhuma das bases.
+            stationInfo = struct('Latitude', NaN, 'Longitude', NaN, 'Municipality', '', 'UF', '', 'Service', '');
 
+            referenceTable = manualMeasurementReference(app.mainApp.projectData, app.Context);
+            referenceIdx   = find(strcmp(referenceTable.ID, id), 1);
+
+            if ~isempty(referenceIdx)
+                stationInfo.Latitude  = referenceTable.Latitude(referenceIdx);
+                stationInfo.Longitude = referenceTable.Longitude(referenceIdx);
+            else
+                coordinates = regexp(id, '\((?<latitude>[^,]+), (?<longitude>[^)]+)\)$', 'names', 'once');
+                if ~isempty(coordinates)
+                    stationInfo.Latitude  = str2double(coordinates.latitude);
+                    stationInfo.Longitude = str2double(coordinates.longitude);
+                end
+            end
+
+            if stationId <= 0
+                return
+            end
+
+            stationTable = app.mainApp.projectData.modules.MONITORINGPLAN.stationTable;
             if ~isempty(stationTable)
                 stationIdx = find(double(stationTable.("Estação")) == double(stationId), 1);
 
                 if ~isempty(stationIdx)
-                    stationInfo = struct( ...
-                        'Latitude',     stationTable.("Latitude")(stationIdx),                ...
-                        'Longitude',    stationTable.("Longitude")(stationIdx),               ...
-                        'Municipality', char(string(stationTable.("Município")(stationIdx))), ...
-                        'UF',           char(string(stationTable.("UF")(stationIdx))),        ...
-                        'Service',      char(string(stationTable.("Serviço")(stationIdx))));
+                    stationInfo.Municipality = char(string(stationTable.("Município")(stationIdx)));
+                    stationInfo.UF           = char(string(stationTable.("UF")(stationIdx)));
+                    stationInfo.Service      = char(string(stationTable.("Serviço")(stationIdx)));
                     return
                 end
             end
 
             rfDataHub    = app.mainApp.rfDataHub;
-            rfDataHubIdx = [];
-            if stationId > 0
-                rfDataHubIdx = find(rfDataHub.Station == stationId, 1);
-            end
+            rfDataHubIdx = find(rfDataHub.Station == stationId, 1);
 
             if ~isempty(rfDataHubIdx)
-                stationInfo.Latitude     = double(rfDataHub.Latitude(rfDataHubIdx));
-                stationInfo.Longitude    = double(rfDataHub.Longitude(rfDataHubIdx));
                 stationInfo.Municipality = char(string(rfDataHub.Location(rfDataHubIdx)));
                 stationInfo.UF           = char(string(rfDataHub.State(rfDataHubIdx)));
+
+                if isnan(stationInfo.Latitude)
+                    stationInfo.Latitude  = double(rfDataHub.Latitude(rfDataHubIdx));
+                    stationInfo.Longitude = double(rfDataHub.Longitude(rfDataHubIdx));
+                end
 
                 try
                     stationInfo.Service  = char(string(ws.eFiscaliza.serviceMapping(int16(rfDataHub.Service(rfDataHubIdx)))));
@@ -1003,10 +1089,11 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function plotAllStations(app, manualTable)
-            % Plota as estações de "manualTable" e as suas medidas. Cada estação 
-            % (marcador e círculo no entorno) possui cor própria, de forma a ser
-            % distinguida no mapa e na legenda. Substitui o plot da estação 
-            % visível, que deve ser restaurado em seguida (restoreVisibleStationPlot).
+            % Plota os locais (estações ou pontos críticos) de "manualTable" e as 
+            % suas medidas. Cada local (marcador e círculo no entorno) possui cor 
+            % própria, de forma a ser distinguido no mapa e na legenda. Substitui 
+            % o plot do local visível, que deve ser restaurado em seguida 
+            % (restoreVisibleStationPlot).
             delete(findobj(app.UIAxes.Children, 'Tag', 'Station'))
             delete(findobj(app.UIAxes.Children, 'Tag', 'StationROI'))
             delete(findobj(app.UIAxes.Children, 'Tag', 'MeasurementPoint'))
@@ -1014,14 +1101,14 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             delete(findobj(app.UIAxes.Children, 'Tag', 'RiskMeasures'))
 
             generalSettings = app.mainApp.General;
-            DIST_km         = generalSettings.context.MONITORINGPLAN.maxMeasurementDistanceKm;
+            DIST_km         = generalSettings.context.(app.Context).maxMeasurementDistanceKm;
 
             stationTable = exportStationTable(app, manualTable);
 
             measTable = table(manualTable.Latitude, manualTable.Longitude, manualTable.FieldValue, ...
                               'VariableNames', {'Latitude', 'Longitude', 'FieldValue'});
 
-            limits = plot.draw.StationsWithMeasures(app.UIAxes, stationTable, measTable, DIST_km, generalSettings.context.MONITORINGPLAN.electricFieldStrengthThreshold, generalSettings);
+            limits = plot.draw.StationsWithMeasures(app.UIAxes, stationTable, measTable, DIST_km, generalSettings.context.(app.Context).electricFieldStrengthThreshold, generalSettings);
             if ~isempty(limits)
                 geolimits(app.UIAxes, limits{1}, limits{2})
             end
@@ -1046,12 +1133,12 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         %-----------------------------------------------------------------%
         function croquiFile = exportCroquiImage(app, manualTable)
             % Imagem do que está em evidência em "AxesContainer". Se "manualTable" 
-            % possuir medidas de outras estações, o mapa é temporariamente 
-            % substituído por um com todas as estações e as suas medidas, 
+            % possuir medidas de outros locais, o mapa é temporariamente 
+            % substituído por um com todos os locais e as suas medidas, 
             % sendo restaurado ao final (inclusive em caso de erro).
             croquiFile = '';
 
-            if any(manualTable.Station ~= int32(app.StationId))
+            if any(~strcmp(manualTable.ID, app.PointId))
                 axesLimits = {app.UIAxes.LatitudeLimits, app.UIAxes.LongitudeLimits};
                 restoreObj = onCleanup(@() restoreVisibleStationPlot(app, axesLimits));
 
@@ -1064,7 +1151,12 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             try
                 tempFolder = app.mainApp.General.fileFolder.tempPath;
-                croquiFile = fullfile(tempFolder, sprintf('Croqui_%d_%s.png', app.StationId, char(datetime('now', 'Format', 'yyyyMMdd_HHmmss'))));
+                if app.StationId > 0
+                    locationName = sprintf('%d', app.StationId);
+                else
+                    locationName = 'PontoCritico';
+                end
+                croquiFile = fullfile(tempFolder, sprintf('Croqui_%s_%s.png', locationName, char(datetime('now', 'Format', 'yyyyMMdd_HHmmss'))));
 
                 exportgraphics(app.AxesContainer, croquiFile, 'ContentType', 'image', 'Resolution', app.mainApp.General.reportLib.image.resolutionDpi, 'BackgroundColor', [0,0,0])
             catch
@@ -1157,35 +1249,39 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function applyImportedData(app, data)
-            % A planilha pode conter medidas de várias estações, todas registradas 
-            % no projeto (medidas idênticas, de mesmo "Hash", são descartadas). 
-            % A estação exibida na janela é mantida, e a árvore de medições é 
-            % atualizada apenas se houver nova medida para ela.
+            % A planilha pode conter medidas de vários locais (estações e pontos 
+            % críticos), todas registradas no projeto (medidas idênticas, de mesmo 
+            % "Hash", são descartadas). O local exibido na janela é mantido, e a 
+            % árvore de medições é atualizada apenas se houver nova medida para ele.
             [sensor, siads, msgWarning] = importedEquipment(app, data.Sensor, data.SIADS);
 
-            measurements = data.Measurements;
-            numRows      = height(measurements);
+            measurements       = data.Measurements;
+            numRows            = height(measurements);
+            [idList, typeList] = importedLocations(app, measurements);
 
             manualTable = table( ...
+                idList,                     ...
+                typeList,                   ...
                 measurements.Station,       ...
                 repmat({sensor},  numRows, 1), ...
                 repmat({siads},   numRows, 1), ...
                 measurements.Timestamp,     ...
                 measurements.Latitude,      ...
                 measurements.Longitude,     ...
+                measurements.Height,        ...
                 measurements.AverageType,   ...
                 measurements.FieldValue,    ...
                 'VariableNames', setdiff(model.ProjectBase.initializeCustomTable('MANUALMEASUREMENT').Properties.VariableNames, 'Hash', 'stable'));
             manualTable.Timestamp.Format = 'dd/MM/yyyy HH:mm:ss';
             manualTable = model.ProjectBase.computeHashColumn(manualTable, 'MANUALMEASUREMENT');
 
-            % O registro no projeto substitui os conjuntos (estação + sensor) 
+            % O registro no projeto substitui os conjuntos (local + sensor) 
             % informados. Por isso, as medidas já registradas nos mesmos conjuntos 
             % são mantidas, descartando-se duplicidades pelo "Hash".
-            projectTable = app.mainApp.projectData.modules.MONITORINGPLAN.manualMeasurement;
+            projectTable = projectManualTable(app);
             if ~isempty(projectTable)
-                projectKeys  = strcat(string(projectTable.Station), '|', string(projectTable.SIADS));
-                importedKeys = unique(strcat(string(manualTable.Station), '|', string(manualTable.SIADS)));
+                projectKeys  = strcat(string(projectTable.ID), '|', string(projectTable.SIADS));
+                importedKeys = unique(strcat(string(manualTable.ID), '|', string(manualTable.SIADS)));
                 manualTable  = [projectTable(ismember(projectKeys, importedKeys), :); manualTable];
             end
 
@@ -1197,9 +1293,9 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             if isempty(newMeasurements)
                 ui.Dialog(app.UIFigure, 'info', 'Nenhuma medida nova foi importada, pois todas as medidas da planilha já constam no projeto.');
             else
-                ipcMainMatlabCallsHandler(app.mainApp, app, 'onManualMeasurementChanged', manualTable)
+                ipcMainMatlabCallsHandler(app.mainApp, app, 'onManualMeasurementChanged', app.Context, manualTable)
 
-                if any(double(newMeasurements.Station) == double(app.StationId))
+                if any(strcmp(newMeasurements.ID, app.PointId))
                     loadStationMeasurements(app)
 
                     % Os campos do sensor e a data da medição são preenchidos para que o 
@@ -1211,12 +1307,36 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                     ensureMeasuresVisible(app)
                 end
 
-                stationList = cellstr(string(unique(double(newMeasurements.Station), 'stable')));
-                ui.Dialog(app.UIFigure, 'info', sprintf('Importação de %d medida(s) da(s) estação(ões) %s.', height(newMeasurements), textFormatGUI.cellstr2FriendlyListWithQuotes(stationList)));
+                locationList = cellstr(unique(newMeasurements.ID, 'stable'));
+                ui.Dialog(app.UIFigure, 'info', sprintf('Importação de %d medida(s) do(s) local(is) %s.', height(newMeasurements), textFormatGUI.cellstr2FriendlyListWithQuotes(locationList)));
             end
 
             if ~isempty(msgWarning)
                 ui.Dialog(app.UIFigure, 'warning', msgWarning);
+            end
+        end
+
+        %-----------------------------------------------------------------%
+        function [idList, typeList] = importedLocations(app, measurements)
+            % A planilha não possui o "ID" do local, razão pela qual o "ID" 
+            % lido (a partir das coordenadas da planilha) é substituído pelo do 
+            % projeto quando o local consta nele: pelo nº da estação ou, para ponto 
+            % crítico, pelas coordenadas. Caso contrário, é mantido o "ID" lido.
+            referenceTable = manualMeasurementReference(app.mainApp.projectData, app.Context);
+            idList         = measurements.ID;
+            typeList       = measurements.Type;
+
+            for ii = 1:height(measurements)
+                if measurements.Station(ii) > 0
+                    referenceIdx = find(referenceTable.Station == measurements.Station(ii), 1);
+                else
+                    referenceIdx = find(strcmp(referenceTable.ID, measurements.ID{ii}), 1);
+                end
+
+                if ~isempty(referenceIdx)
+                    idList{ii}   = referenceTable.ID{referenceIdx};
+                    typeList{ii} = referenceTable.Type{referenceIdx};
+                end
             end
         end
 
@@ -1272,7 +1392,15 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 return
             end
 
-            idxStations         = app.callingApp.UITable.UserData;
+            % As linhas da tabela de estações (PM-RNI) podem estar filtradas e são 
+            % mapeadas em "UserData"; já as da tabela de pontos (demanda externa) 
+            % correspondem diretamente às linhas de "pointsTable".
+            switch app.Context
+                case 'MONITORINGPLAN'
+                    idxStations = app.callingApp.UITable.UserData;
+                case 'EXTERNALREQUEST'
+                    idxStations = 1:height(app.callingApp.UITable.Data);
+            end
             idxSelectedRow      = app.callingApp.UITable.Selection;
             idxMaxRow           = height(app.callingApp.UITable.Data);
 
@@ -1289,7 +1417,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 idxNewRowSelection = 1;
             end
 
-            ipcMainMatlabCallsHandler(app.mainApp, app, 'onStationSelectionChanged', 'MONITORINGPLAN', idxNewRowSelection)
+            ipcMainMatlabCallsHandler(app.mainApp, app, 'onStationSelectionChanged', app.Context, idxNewRowSelection)
             loadSelectedStation(app, idxStations(idxNewRowSelection))
 
         end
@@ -1488,7 +1616,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
             % Create GridLayout
             app.GridLayout = uigridlayout(app.Container);
-            app.GridLayout.ColumnWidth = {22, 185, 10, 172, 22, 22, 10, '1x', 24, 24};
+            app.GridLayout.ColumnWidth = {22, 185, 10, 182, 22, 22, 10, '1x', 24, 24};
             app.GridLayout.RowHeight = {44, 22, 69, 22, 122, 22, '1x', 22};
             app.GridLayout.ColumnSpacing = 5;
             app.GridLayout.RowSpacing = 5;
@@ -1759,42 +1887,6 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             app.MeasTime.Layout.Row = 2;
             app.MeasTime.Layout.Column = 2;
 
-            % Create MeasLatitudeLabel
-            app.MeasLatitudeLabel = uilabel(app.MeasGrid);
-            app.MeasLatitudeLabel.VerticalAlignment = 'bottom';
-            app.MeasLatitudeLabel.FontSize = 11;
-            app.MeasLatitudeLabel.Layout.Row = 3;
-            app.MeasLatitudeLabel.Layout.Column = 1;
-            app.MeasLatitudeLabel.Text = 'Latitude:';
-
-            % Create MeasLatitude
-            app.MeasLatitude = uieditfield(app.MeasGrid, 'numeric');
-            app.MeasLatitude.Limits = [-90 90];
-            app.MeasLatitude.ValueDisplayFormat = '%.6f';
-            app.MeasLatitude.AllowEmpty = 'on';
-            app.MeasLatitude.FontSize = 11;
-            app.MeasLatitude.Layout.Row = 4;
-            app.MeasLatitude.Layout.Column = 1;
-            app.MeasLatitude.Value = [];
-
-            % Create MeasLongitudeLabel
-            app.MeasLongitudeLabel = uilabel(app.MeasGrid);
-            app.MeasLongitudeLabel.VerticalAlignment = 'bottom';
-            app.MeasLongitudeLabel.FontSize = 11;
-            app.MeasLongitudeLabel.Layout.Row = 3;
-            app.MeasLongitudeLabel.Layout.Column = 2;
-            app.MeasLongitudeLabel.Text = 'Longitude:';
-
-            % Create MeasLongitude
-            app.MeasLongitude = uieditfield(app.MeasGrid, 'numeric');
-            app.MeasLongitude.Limits = [-180 180];
-            app.MeasLongitude.ValueDisplayFormat = '%.6f';
-            app.MeasLongitude.AllowEmpty = 'on';
-            app.MeasLongitude.FontSize = 11;
-            app.MeasLongitude.Layout.Row = 4;
-            app.MeasLongitude.Layout.Column = 2;
-            app.MeasLongitude.Value = [];
-
             % Create MeasAverageTypeLabel
             app.MeasAverageTypeLabel = uilabel(app.MeasGrid);
             app.MeasAverageTypeLabel.VerticalAlignment = 'bottom';
@@ -1829,6 +1921,68 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             app.MeasLevel.Layout.Row = 6;
             app.MeasLevel.Layout.Column = 2;
             app.MeasLevel.Value = [];
+
+            % Create GridLayout2
+            app.GridLayout2 = uigridlayout(app.MeasGrid);
+            app.GridLayout2.ColumnWidth = {'1x', '1x', '0.5x'};
+            app.GridLayout2.RowHeight = {20, 22};
+            app.GridLayout2.RowSpacing = 5;
+            app.GridLayout2.Padding = [0 10 0 0];
+            app.GridLayout2.Layout.Row = [3 4];
+            app.GridLayout2.Layout.Column = [1 2];
+            app.GridLayout2.BackgroundColor = [1 1 1];
+
+            % Create MeasLatitudeLabel
+            app.MeasLatitudeLabel = uilabel(app.GridLayout2);
+            app.MeasLatitudeLabel.BackgroundColor = [1 1 1];
+            app.MeasLatitudeLabel.VerticalAlignment = 'bottom';
+            app.MeasLatitudeLabel.FontSize = 11;
+            app.MeasLatitudeLabel.Layout.Row = 1;
+            app.MeasLatitudeLabel.Layout.Column = 1;
+            app.MeasLatitudeLabel.Text = 'Latitude:';
+
+            % Create MeasLatitude
+            app.MeasLatitude = uieditfield(app.GridLayout2, 'numeric');
+            app.MeasLatitude.Limits = [-90 90];
+            app.MeasLatitude.ValueDisplayFormat = '%.6f';
+            app.MeasLatitude.AllowEmpty = 'on';
+            app.MeasLatitude.FontSize = 11;
+            app.MeasLatitude.Layout.Row = 2;
+            app.MeasLatitude.Layout.Column = 1;
+            app.MeasLatitude.Value = [];
+
+            % Create MeasLongitudeLabel
+            app.MeasLongitudeLabel = uilabel(app.GridLayout2);
+            app.MeasLongitudeLabel.BackgroundColor = [1 1 1];
+            app.MeasLongitudeLabel.VerticalAlignment = 'bottom';
+            app.MeasLongitudeLabel.FontSize = 11;
+            app.MeasLongitudeLabel.Layout.Row = 1;
+            app.MeasLongitudeLabel.Layout.Column = 2;
+            app.MeasLongitudeLabel.Text = 'Longitude:';
+
+            % Create MeasLongitude
+            app.MeasLongitude = uieditfield(app.GridLayout2, 'numeric');
+            app.MeasLongitude.Limits = [-180 180];
+            app.MeasLongitude.ValueDisplayFormat = '%.6f';
+            app.MeasLongitude.AllowEmpty = 'on';
+            app.MeasLongitude.FontSize = 11;
+            app.MeasLongitude.Layout.Row = 2;
+            app.MeasLongitude.Layout.Column = 2;
+            app.MeasLongitude.Value = [];
+
+            % Create AlturaEditField
+            app.AlturaEditField = uieditfield(app.GridLayout2, 'numeric');
+            app.AlturaEditField.FontSize = 11;
+            app.AlturaEditField.Layout.Row = 2;
+            app.AlturaEditField.Layout.Column = 3;
+
+            % Create Altura
+            app.Altura = uilabel(app.GridLayout2);
+            app.Altura.VerticalAlignment = 'bottom';
+            app.Altura.FontSize = 11;
+            app.Altura.Layout.Row = 1;
+            app.Altura.Layout.Column = 3;
+            app.Altura.Text = 'Altura:';
 
             % Create AddMeasButtonLabel
             app.AddMeasButtonLabel = uilabel(app.GridLayout);

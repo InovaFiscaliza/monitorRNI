@@ -46,11 +46,13 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
         ExportFilesButton          matlab.ui.control.Image
         PeakLabelButton            matlab.ui.control.Label
         PeakIconButton             matlab.ui.control.Image
+        ManualMeasurementButton    matlab.ui.control.Image
         ToolbarSeparator1          matlab.ui.control.Image
         PlotTableLayoutButton      matlab.ui.control.Image
         LeftPanelVisibilityButton  matlab.ui.control.Image
         ContextMenu                matlab.ui.container.ContextMenu
         DeletePoint                matlab.ui.container.Menu
+        ManualMeasurementMenu      matlab.ui.container.Menu
     end
 
     
@@ -166,6 +168,18 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                                 msg = util.HtmlTextGenerator.issueDetails(system, issue, details);
                                 ui.Dialog(app.UIFigure, 'info', msg);
 
+                            % auxApp.dockManualMeasurement >> winMonitorRNI >> auxApp.winExternalRequest
+                            case 'onManualMeasurementUpdated'
+                                applyTableStyle(app)
+
+                            % auxApp.dockManualMeasurement >> winMonitorRNI >> auxApp.winExternalRequest
+                            case 'onStationSelectionChanged'
+                                selection = varargin{1};
+                                app.UITable.Selection = selection;
+                                scroll(app.UITable, 'row', selection)
+
+                                onUITableSelectionChanged(app, struct('PreviousSelection', [], 'Selection', selection))
+
                             % auxApp.winExternalRequest >> winMonitorRNI >> auxApp.winExternalRequest
                             case 'auxApp.winExternalRequest.TreePoints'
                                 onDeleteSelectedPoint(app, struct('ContextObject', app.PointList))
@@ -198,6 +212,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                 app.PointList;
                 app.LeftPanelVisibilityButton;
                 app.PlotTableLayoutButton;
+                app.ManualMeasurementButton;
                 app.ExportFilesButton;
                 app.PeakIconButton;
                 app.OpenPopupProject;
@@ -217,6 +232,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                     struct('appName', appName, 'dataTag', app.AddNewPointCancel.UserData.id, 'tooltip', struct('defaultPosition', 'top',    'textContent', 'Cancela edição')), ...
                     struct('appName', appName, 'dataTag', app.LeftPanelVisibilityButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Alterna visibilidade do painel')), ...
                     struct('appName', appName, 'dataTag', app.PlotTableLayoutButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Alterna entre três layouts do conjunto plot+tabela<br>(apenas plot, apenas tabela ou plot+tabela)')), ...
+                    struct('appName', appName, 'dataTag', app.ManualMeasurementButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Explora medidas inseridas manualmente')), ...
                     struct('appName', appName, 'dataTag', app.ExportFilesButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Exporta análise (.xlsx, .kml)')), ...
                     struct('appName', appName, 'dataTag', app.PeakIconButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Aplica zoom em torno do local de valor máximo')), ...
                     struct('appName', appName, 'dataTag', app.OpenPopupProject.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Edita informações do projeto<br>(fiscalizada, arquivo de backup etc)')), ...
@@ -358,6 +374,17 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                     s2 = uistyle('BackgroundColor', '#c80b0f', 'FontColor', 'white');
                     addStyle(app.UITable, s2, "cell", [riskMeasurementsIdxs, repmat(columnIndex2, numel(riskMeasurementsIdxs), 1)])
                 end
+
+                % Pontos com medidas inseridas manualmente (auxApp.dockManualMeasurement).
+                referenceTable = manualMeasurementReference(app.projectData, app.Context);
+                manualRowIdxs  = find(ismember(referenceTable.ID, app.projectData.modules.(app.Context).manualMeasurement.ID));
+
+                if ~isempty(manualRowIdxs)
+                    columnIndex3 = find(ismember(app.UITable.Data.Properties.VariableNames, 'numberOfMeasures'));
+
+                    s3 = uistyle('Icon', 'network-signal-16px.svg', 'IconAlignment', 'leftmargin');
+                    addStyle(app.UITable, s3, "cell", [manualRowIdxs, repmat(columnIndex3, numel(manualRowIdxs), 1)])
+                end
             end
         end
 
@@ -368,6 +395,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             pointsTableNonEmpty             = ~isempty(app.projectData.modules.(app.Context).pointsTable);
             reportFinalVersionGenerated     = ~isempty(app.projectData.modules.(app.Context).generatedFiles.lastHTMLDocFullPath);
             
+            app.ManualMeasurementButton.Enable = measDataNonEmpty && ~isempty(app.UITable.Selection);
             app.ExportFilesButton.Enable     = measDataNonEmpty && pointsTableNonEmpty;
             app.GenerateReport.Enable  = measDataNonEmpty && pointsTableNonEmpty;
             app.UploadFinalFile.Enable = reportFinalVersionGenerated;
@@ -1220,6 +1248,9 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
             plotSelectedPoint(app)
 
+            % O botão de medidas manuais depende da seleção de uma linha da tabela.
+            app.ManualMeasurementButton.Enable = ~isempty(app.measData) && ~isempty(app.UITable.Selection);
+
         end
 
         % Cell edit callback: UITable
@@ -1257,6 +1288,17 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
     
                 % ANÁLISA DOS PONTOS CRÍTICOS, ATUALIZANDO TABELA E PLOT
                 refreshAnalysis(app)
+            end
+
+        end
+
+        % Callback function: ManualMeasurementButton, ManualMeasurementMenu
+        function onManualMeasurementButtonClicked(app, event)
+
+            % A linha selecionada da tabela corresponde à de "pointsTable". Estações 
+            % e pontos críticos são tratados pelo auxApp.dockManualMeasurement.
+            if ~isempty(app.UITable.Selection)
+                ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ManualMeasurement', app.Context, app.UITable.Selection)
             end
 
         end
@@ -1309,7 +1351,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
             % Create Toolbar
             app.Toolbar = uigridlayout(app.GridLayout);
-            app.Toolbar.ColumnWidth = {22, 22, 5, 22, '1x', 22, 5, 22, 22, 22};
+            app.Toolbar.ColumnWidth = {22, 22, 5, 22, 22, '1x', 22, 5, 22, 22, 22};
             app.Toolbar.RowHeight = {4, 17, '1x'};
             app.Toolbar.ColumnSpacing = 5;
             app.Toolbar.RowSpacing = 0;
@@ -1342,13 +1384,22 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.ToolbarSeparator1.Layout.Column = 3;
             app.ToolbarSeparator1.ImageSource = 'LineV.svg';
 
+            % Create ManualMeasurementButton
+            app.ManualMeasurementButton = uiimage(app.Toolbar);
+            app.ManualMeasurementButton.ScaleMethod = 'none';
+            app.ManualMeasurementButton.ImageClickedFcn = createCallbackFcn(app, @onManualMeasurementButtonClicked, true);
+            app.ManualMeasurementButton.Enable = 'off';
+            app.ManualMeasurementButton.Layout.Row = [1 3];
+            app.ManualMeasurementButton.Layout.Column = 4;
+            app.ManualMeasurementButton.ImageSource = 'network-signal-16px.svg';
+
             % Create PeakIconButton
             app.PeakIconButton = uiimage(app.Toolbar);
             app.PeakIconButton.ScaleMethod = 'none';
             app.PeakIconButton.ImageClickedFcn = createCallbackFcn(app, @onToolbarInteractionButtonClicked, true);
             app.PeakIconButton.Enable = 'off';
             app.PeakIconButton.Layout.Row = [1 3];
-            app.PeakIconButton.Layout.Column = 4;
+            app.PeakIconButton.Layout.Column = 5;
             app.PeakIconButton.ImageSource = 'Detection_18.png';
 
             % Create PeakLabelButton
@@ -1356,7 +1407,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.PeakLabelButton.FontSize = 10;
             app.PeakLabelButton.Visible = 'off';
             app.PeakLabelButton.Layout.Row = [1 3];
-            app.PeakLabelButton.Layout.Column = 5;
+            app.PeakLabelButton.Layout.Column = 6;
             app.PeakLabelButton.Text = {'5.3 V/m'; '(-12.354321, -38.123456)'};
 
             % Create ExportFilesButton
@@ -1365,7 +1416,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.ExportFilesButton.ImageClickedFcn = createCallbackFcn(app, @onToolbarTableResultsExportButtonClicked, true);
             app.ExportFilesButton.Enable = 'off';
             app.ExportFilesButton.Layout.Row = [1 3];
-            app.ExportFilesButton.Layout.Column = 6;
+            app.ExportFilesButton.Layout.Column = 7;
             app.ExportFilesButton.ImageSource = 'Export_16.png';
 
             % Create ToolbarSeparator2
@@ -1373,7 +1424,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.ToolbarSeparator2.ScaleMethod = 'none';
             app.ToolbarSeparator2.Enable = 'off';
             app.ToolbarSeparator2.Layout.Row = [1 3];
-            app.ToolbarSeparator2.Layout.Column = 7;
+            app.ToolbarSeparator2.Layout.Column = 8;
             app.ToolbarSeparator2.ImageSource = 'LineV.svg';
 
             % Create OpenPopupProject
@@ -1381,7 +1432,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.OpenPopupProject.ScaleMethod = 'none';
             app.OpenPopupProject.ImageClickedFcn = createCallbackFcn(app, @onToolbarProjectModuleButtonClicked, true);
             app.OpenPopupProject.Layout.Row = [1 3];
-            app.OpenPopupProject.Layout.Column = 8;
+            app.OpenPopupProject.Layout.Column = 9;
             app.OpenPopupProject.ImageSource = 'organization-20px-black.svg';
 
             % Create GenerateReport
@@ -1389,7 +1440,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.GenerateReport.ScaleMethod = 'none';
             app.GenerateReport.ImageClickedFcn = createCallbackFcn(app, @onToolbarGenerateReportButtonClicked, true);
             app.GenerateReport.Layout.Row = [1 3];
-            app.GenerateReport.Layout.Column = 9;
+            app.GenerateReport.Layout.Column = 10;
             app.GenerateReport.ImageSource = 'Publish_HTML_16.png';
 
             % Create UploadFinalFile
@@ -1398,7 +1449,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.UploadFinalFile.ImageClickedFcn = createCallbackFcn(app, @onToolbarUploadFinalFileButtonClicked, true);
             app.UploadFinalFile.Enable = 'off';
             app.UploadFinalFile.Layout.Row = [1 3];
-            app.UploadFinalFile.Layout.Column = 10;
+            app.UploadFinalFile.Layout.Column = 11;
             app.UploadFinalFile.ImageSource = 'up-20px.png';
 
             % Create Document
@@ -1416,6 +1467,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.LeftPanel = uipanel(app.Document);
             app.LeftPanel.AutoResizeChildren = 'off';
             app.LeftPanel.BorderColor = [0.8275 0.8275 0.8275];
+            app.LeftPanel.HighlightColor = [0.8275 0.8275 0.8275];
             app.LeftPanel.Layout.Row = [1 4];
             app.LeftPanel.Layout.Column = 1;
 
@@ -1710,6 +1762,11 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.DeletePoint = uimenu(app.ContextMenu);
             app.DeletePoint.MenuSelectedFcn = createCallbackFcn(app, @onDeleteSelectedPoint, true);
             app.DeletePoint.Text = '❌ Excluir';
+
+            % Create ManualMeasurementMenu
+            app.ManualMeasurementMenu = uimenu(app.ContextMenu);
+            app.ManualMeasurementMenu.MenuSelectedFcn = createCallbackFcn(app, @onManualMeasurementButtonClicked, true);
+            app.ManualMeasurementMenu.Text = '📶 Explorar medidas';
 
             % Show the figure after all components are created
             app.UIFigure.Visible = 'on';

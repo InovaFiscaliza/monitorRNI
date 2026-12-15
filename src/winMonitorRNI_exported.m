@@ -294,17 +294,19 @@ classdef winMonitorRNI_exported < matlab.apps.AppBase
                                     case 'onManualMeasurementChanged'
                                         % Registro das medidas manuais no projeto, que não 
                                         % compõem a análise das medidas de arquivos. A janela 
-                                        % do PM-RNI é notificada apenas para atualizar a 
-                                        % marcação das estações com medidas manuais.
-                                        addManualMeasurement(app.projectData, varargin{1})
-                                        ipcMainMatlabCallAuxiliarApp(app, 'MONITORINGPLAN', 'MATLAB', 'onManualMeasurementUpdated')
+                                        % do módulo é notificada apenas para atualizar a 
+                                        % marcação dos locais (estações ou pontos) com medidas 
+                                        % manuais.
+                                        context = varargin{1};
+                                        addManualMeasurement(app.projectData, context, varargin{2})
+                                        ipcMainMatlabCallAuxiliarApp(app, context, 'MATLAB', 'onManualMeasurementUpdated')
 
                                     case 'onManualMeasurementRemoved'
-                                        stationId = varargin{1};
-                                        siads     = varargin{2};
-
-                                        removeManualMeasurement(app.projectData, stationId, siads)
-                                        ipcMainMatlabCallAuxiliarApp(app, 'MONITORINGPLAN', 'MATLAB', 'onManualMeasurementUpdated')
+                                        context = varargin{1};
+                                        id      = varargin{2};
+                                        siads   = varargin{3};
+                                        removeManualMeasurement(app.projectData, context, id, siads)
+                                        ipcMainMatlabCallAuxiliarApp(app, context, 'MATLAB', 'onManualMeasurementUpdated')
 
                                     case 'onStationCoordinatesEdited'
                                         context    = varargin{1};

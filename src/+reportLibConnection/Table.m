@@ -109,21 +109,45 @@ classdef (Abstract) Table
         %-----------------------------------------------------------------%
         function manualTable = ManualMeasurementByLocation(reportInfo, analyzedData)
             % Medidas inseridas manualmente (auxApp.dockManualMeasurement) para 
-            % as estações da localidade de agrupamento, ordenadas por estação,
-            % sensor e data.
-            manualTable  = normalizeTable(reportInfo.Project.modules.MONITORINGPLAN.manualMeasurement);
-            stationTable = analyzedData.InfoSet.stationTable;
+            % os locais da localidade de agrupamento (estações do PM-RNI ou pontos 
+            % da demanda externa), ordenadas por local, sensor e data.
+            context      = reportInfo.Context;
+            manualTable  = normalizeTable(reportInfo.Project.modules.(context).manualMeasurement);
 
-            if isempty(stationTable)
-                manualTable = manualTable([], :);
-                return
+            switch context
+                case 'MONITORINGPLAN'
+                    stationTable = analyzedData.InfoSet.stationTable;
+                    isValid      = false(height(manualTable), 1);
+
+                    if ~isempty(stationTable)
+                        isValid = ismember(manualTable.Station, stationTable.("Estação"));
+                    end
+
+                case 'EXTERNALREQUEST'
+                    pointsTable = analyzedData.InfoSet.pointsTable;
+                    isValid     = false(height(manualTable), 1);
+
+                    if ~isempty(pointsTable)
+                        isValid = ismember(manualTable.ID, reportLibConnection.Table.manualMeasurementIDs(pointsTable, "Station", "Latitude", "Longitude"));
+                    end
             end
 
-            manualTable = manualTable(ismember(manualTable.Station, stationTable.("Estação")), :);
-            manualTable = sortrows(manualTable, {'Station', 'SensorId', 'Timestamp'});
+            manualTable = manualTable(isValid, :);
+            manualTable = sortrows(manualTable, {'Station', 'ID', 'SensorId', 'Timestamp'});
 
             function tbl = normalizeTable(tbl)
                 tbl.SensorId = cellfun(@(x, y) sprintf('%s (SIADS: %s)', x, y), tbl.Sensor, tbl.SIADS, 'UniformOutput', false);
+            end
+        end
+
+        %-----------------------------------------------------------------%
+        function idList = manualMeasurementIDs(referenceTable, stationColumn, latitudeColumn, longitudeColumn)
+            % IDs (model.ProjectBase.manualMeasurementID) dos registros de 
+            % "stationTable" ou "pointsTable", a partir das coordenadas de referência.
+            idList = cell(height(referenceTable), 1);
+
+            for ii = 1:height(referenceTable)
+                idList{ii} = model.ProjectBase.manualMeasurementID(double(referenceTable.(stationColumn)(ii)), referenceTable.(latitudeColumn)(ii), referenceTable.(longitudeColumn)(ii));
             end
         end
 

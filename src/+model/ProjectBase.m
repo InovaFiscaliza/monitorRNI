@@ -113,6 +113,25 @@ classdef (Abstract) ProjectBase
         end
 
         %-----------------------------------------------------------------%
+        % Identificação (ID) e tipo de um local de medição manual:
+        % • estação (station > 0): "<nº da estação> @ (Lat, Long)" - "Estação"; 
+        % • demais (station <= 0): "Ponto Crítico @ (Lat, Long)"   - "Ponto Crítico".
+        % As coordenadas devem ser as de referência (não editáveis), de modo que 
+        % o ID se mantenha estável.
+        %-----------------------------------------------------------------%
+        function [id, type] = manualMeasurementID(station, latitude, longitude)
+            if station > 0
+                type  = 'Estação';
+                label = sprintf('%d', station);
+            else
+                type  = 'Ponto Crítico';
+                label = type;
+            end
+
+            id = sprintf('%s @ (%.6f, %.6f)', label, latitude, longitude);
+        end
+
+        %-----------------------------------------------------------------%
         function varargout = initializeCustomTable(tableId, varargin)
             arguments
                 tableId {mustBeMember(tableId, {'STATIONS', 'POINTS', 'ANNOTATION', 'MANUALMEASUREMENT'})}
@@ -224,16 +243,23 @@ classdef (Abstract) ProjectBase
 
                 case 'MANUALMEASUREMENT'
                     % Uma linha por medida inserida manualmente (auxApp.dockManualMeasurement),
-                    % acompanhada da identificação da estação e do sensor. Os demais dados da
-                    % estação (coordenadas, município, serviço etc) são consultados nas bases
-                    % de referência (tabela de estações do PM-RNI ou RFDataHub) por meio do
-                    % campo "Station". O nº de série do sensor é obtido da lista de equipamentos 
-                    % a partir do patrimônio ("SIADS"). A coluna "Hash" identifica o conteúdo da
-                    % medida (ver computeHashColumn), descartando medidas idênticas.
+                    % acompanhada da identificação do local da medição (estação ou ponto 
+                    % crítico) e do sensor. 
+                    % • "ID" e "Type": "Estação" ("<nº da estação> @ (Lat, Long)") ou 
+                    %   "Ponto Crítico" ("Ponto Crítico @ (Lat, Long)"), conforme 
+                    %   model.ProjectBase.manualMeasurementID. Para ponto crítico, "Station" é -1.
+                    % • Demais dados da estação (município, serviço etc) são consultados nas 
+                    %   bases de referência (tabela de estações do PM-RNI ou RFDataHub) 
+                    %   por meio do campo "Station". 
+                    % • "Height": altura da sonda, em metros (obrigatória).
+                    % • O nº de série do sensor é obtido da lista de equipamentos a partir do 
+                    %   patrimônio ("SIADS"). 
+                    % • "Hash" identifica o conteúdo da medida (ver computeHashColumn), 
+                    %   descartando medidas idênticas.
                     manualMeasurementTable = table( ...
-                        'Size', [0, 9], ...
-                        'VariableTypes', {'int32', 'cell', 'cell', 'datetime', 'double', 'double', 'cell', 'double', 'cell'}, ...
-                        'VariableNames', {'Station', 'Sensor', 'SIADS', 'Timestamp', 'Latitude', 'Longitude', 'AverageType', 'FieldValue', 'Hash'} ...
+                        'Size', [0, 12], ...
+                        'VariableTypes', {'cell', 'cell', 'int32', 'cell', 'cell', 'datetime', 'double', 'double', 'double', 'cell', 'double', 'cell'}, ...
+                        'VariableNames', {'ID', 'Type', 'Station', 'Sensor', 'SIADS', 'Timestamp', 'Latitude', 'Longitude', 'Height', 'AverageType', 'FieldValue', 'Hash'} ...
                     );
                     manualMeasurementTable.Timestamp.Format = 'dd/MM/yyyy HH:mm:ss';
                     varargout = {manualMeasurementTable};
@@ -301,11 +327,12 @@ classdef (Abstract) ProjectBase
             switch tableId
                 case 'MANUALMEASUREMENT'
                     referenceTable.("Hash") = cellfun(@(x) Hash.sha1(x), cellstr( ...
-                        string(referenceTable.("Station"))                                 + " - " + ...
+                        string(referenceTable.("ID"))                                      + " - " + ...
                         string(referenceTable.("SIADS"))                                   + " - " + ...
                         string(referenceTable.("Timestamp"), 'yyyy-MM-dd HH:mm:ss')        + " - " + ...
                         string(referenceTable.("Latitude"))                                + " - " + ...
                         string(referenceTable.("Longitude"))                               + " - " + ...
+                        string(referenceTable.("Height"))                                  + " - " + ...
                         string(referenceTable.("AverageType"))                             + " - " + ...
                         string(referenceTable.("FieldValue"))                                        ...
                     ), 'UniformOutput', false);
