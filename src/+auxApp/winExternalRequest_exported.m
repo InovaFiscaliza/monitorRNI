@@ -53,6 +53,8 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
         ContextMenu                matlab.ui.container.ContextMenu
         DeletePoint                matlab.ui.container.Menu
         ManualMeasurementMenu      matlab.ui.container.Menu
+        AxesContextMenu            matlab.ui.container.ContextMenu
+        AxesMenu                   matlab.ui.container.Menu
     end
 
     
@@ -279,6 +281,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.AxesBasemap.Value = defaultBasemap;
 
             [app.UIAxes1, app.restoreView] = plot.axesCreationController(app.AxesContainer, app.mainApp.General);
+            plot.axes.Interactivity.HitPointCapture(app.UIFigure, app.UIAxes1)
 
             buildFileLocationTree(app)
             if ~isempty(app.measData)
@@ -542,6 +545,19 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                 plot.draw.Points(app.UIAxes1, refPointsTable, 'Pontos críticos', app.mainApp.General)
             end
             plotAxesDefaultLimits(app, 'stations/points')
+            assignAxesContextMenu(app)
+        end
+
+        %-----------------------------------------------------------------%
+        function assignAxesContextMenu(app)
+            % O menu é atribuído apenas aos pontos do plot (pontos, ponto 
+            % selecionado e medidas), não ao eixo, de modo que não abra ao clicar 
+            % em área vazia. O ponto selecionado (SelectedPoint) é desenhado sobre 
+            % o ponto de referência (Points) e, por isso, também precisa do menu. 
+            % Os objetos são recriados a cada plot, razão pela qual deve ser 
+            % chamada após cada plot.
+            hPoints = findobj(app.UIAxes1.Children, '-regexp', 'Tag', '^(Points|Measures|SelectedPoint)$', '-and', 'Type', 'scatter');
+            set(hPoints, 'ContextMenu', app.AxesContextMenu)
         end
 
         %-----------------------------------------------------------------%
@@ -553,6 +569,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                 selectedPointTable = app.projectData.modules.EXTERNALREQUEST.pointsTable(idxSelectedPoint, :);
 
                 plot.draw.SelectedPoint(app.UIAxes1, selectedPointTable, app.mainApp.General, class(app))
+                assignAxesContextMenu(app)
             end
         end
 
@@ -1302,6 +1319,39 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             end
 
         end
+
+        % Menu selected function: AxesMenu
+        function onAxesMenuSelected(app, event)
+
+            % O ponto clicado foi registrado por plot.axes.Interactivity.HitPointCapture. 
+            % Ponto da tabela (scatter "Points"): a linha correspondente é 
+            % selecionada e o formulário é aberto com os dados dela. Ponto já 
+            % selecionado (scatter "SelectedPoint"): usa a linha selecionada. 
+            % Medida (scatter "Measures"): o formulário é aberto como ponto 
+            % crítico, com as coordenadas da medida.
+            hit = getappdata(app.UIAxes1, 'LastHit');
+            if isempty(hit)
+                return
+            end
+
+            switch hit.Tag
+                case 'Points'
+                    app.UITable.Selection = hit.Index;
+                    scroll(app.UITable, 'row', hit.Index)
+                    onUITableSelectionChanged(app, struct('PreviousSelection', [], 'Selection', hit.Index))
+                    ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ManualMeasurement', app.Context, hit.Index)
+
+                case 'SelectedPoint'
+                    if ~isempty(app.UITable.Selection)
+                        ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ManualMeasurement', app.Context, app.UITable.Selection)
+                    end
+
+                case 'Measures'
+                    customPoint = struct('Latitude', hit.Latitude, 'Longitude', hit.Longitude);
+                    ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ManualMeasurement', app.Context, [], customPoint)
+            end
+
+        end
     end
 
     % Component initialization
@@ -1767,6 +1817,15 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.ManualMeasurementMenu = uimenu(app.ContextMenu);
             app.ManualMeasurementMenu.MenuSelectedFcn = createCallbackFcn(app, @onManualMeasurementButtonClicked, true);
             app.ManualMeasurementMenu.Text = '📶 Explorar medidas';
+
+            % Create AxesContextMenu
+            app.AxesContextMenu = uicontextmenu(app.UIFigure);
+            app.AxesContextMenu.Tag = 'auxApp.winExternalRequest';
+
+            % Create AxesMenu
+            app.AxesMenu = uimenu(app.AxesContextMenu);
+            app.AxesMenu.MenuSelectedFcn = createCallbackFcn(app, @onAxesMenuSelected, true);
+            app.AxesMenu.Text = '📶 Explorar medidas';
 
             % Show the figure after all components are created
             app.UIFigure.Visible = 'on';

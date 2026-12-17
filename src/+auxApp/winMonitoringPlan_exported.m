@@ -42,6 +42,8 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
         ContextMenu                matlab.ui.container.ContextMenu
         EditSelectedUITableRow     matlab.ui.container.Menu
         ManualMeasurementMenu      matlab.ui.container.Menu
+        AxesContextMenu            matlab.ui.container.ContextMenu
+        AxesMenu                   matlab.ui.container.Menu
     end
 
     
@@ -279,6 +281,7 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
             app.AxesBasemap.Value = defaultBasemap;
 
             [app.UIAxes1, app.restoreView] = plot.axesCreationController(app.AxesContainer, app.mainApp.General);
+            plot.axes.Interactivity.HitPointCapture(app.UIFigure, app.UIAxes1)
             
             buildFileLocationTree(app)
             if ~isempty(app.measData)
@@ -435,6 +438,7 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
             app.LocationListButton.Enable = measDataNonEmpty;
             app.TableEditionButton.Enable = measDataNonEmpty && tableNonEmpty;
             app.ManualMeasurementButton.Enable = measDataNonEmpty && rowTableSelected;
+            app.AxesMenu.Enable = measDataNonEmpty;% && rowTableSelected;
             app.ExportFilesButton.Enable = measDataNonEmpty;
             app.GenerateReport.Enable = measDataNonEmpty;
             app.UploadFinalFile.Enable = reportFinalVersionGenerated;
@@ -548,6 +552,19 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
                 plot.draw.Points(app.UIAxes1, refPointsTable, 'Estações de referência PM-RNI', app.mainApp.General)
             end
             plotAxesDefaultLimits(app, 'stations/points')
+            assignAxesContextMenu(app)
+        end
+
+        %-----------------------------------------------------------------%
+        function assignAxesContextMenu(app)
+            % O menu é atribuído apenas aos pontos do plot (estações, estação 
+            % selecionada e medidas), não ao eixo, de modo que não abra ao clicar 
+            % em área vazia. A estação selecionada (SelectedPoint) é desenhada sobre
+            % a estação de referência (Points) e, por isso, também precisa do menu. 
+            % Os objetos são recriados a cada plot, razão pela qual deve ser 
+            % chamada após cada plot.
+            hPoints = findobj(app.UIAxes1.Children, '-regexp', 'Tag', '^(Points|Measures|SelectedPoint)$', '-and', 'Type', 'scatter');
+            set(hPoints, 'ContextMenu', app.AxesContextMenu)
         end
 
         %-----------------------------------------------------------------%
@@ -559,6 +576,7 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
                 selectedPointTable = app.projectData.modules.MONITORINGPLAN.stationTable(selectedStationIdx, :);
 
                 plot.draw.SelectedPoint(app.UIAxes1, selectedPointTable, app.mainApp.General, class(app))
+                assignAxesContextMenu(app)
             end
         end
 
@@ -1201,6 +1219,38 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
             end
 
         end
+
+        % Menu selected function: AxesMenu
+        function onAxesMenuSelected(app, event)
+
+            % O ponto clicado foi registrado por plot.axes.Interactivity.HitPointCapture. 
+            % Estação (scatter "Points"): a linha correspondente é selecionada na 
+            % tabela e o formulário é aberto com os dados dela. Medida (scatter 
+            % "Measures"): o formulário é aberto como ponto crítico, com as 
+            % coordenadas da medida.
+            hit = getappdata(app.UIAxes1, 'LastHit');
+            if isempty(hit)
+                return
+            end
+
+            switch hit.Tag
+                case 'Points'
+                    forceTableSelection(app, hit.Index)
+                    stationIdx = app.UITable.UserData(hit.Index);
+                    ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ManualMeasurement', app.Context, stationIdx)
+
+                case 'SelectedPoint'
+                    % Estação já selecionada na tabela (desenhada sobre a de referência).
+                    if ~isempty(app.UITable.Selection)
+                        stationIdx = app.UITable.UserData(app.UITable.Selection);
+                        ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ManualMeasurement', app.Context, stationIdx)
+                    end
+                case 'Measures'
+                    customPoint = struct('Latitude', hit.Latitude, 'Longitude', hit.Longitude);
+                    ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ManualMeasurement', app.Context, [], customPoint)
+            end
+
+        end
     end
 
     % Component initialization
@@ -1573,6 +1623,14 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
             app.ManualMeasurementMenu = uimenu(app.ContextMenu);
             app.ManualMeasurementMenu.MenuSelectedFcn = createCallbackFcn(app, @onManualMeasurementButtonClicked, true);
             app.ManualMeasurementMenu.Text = '📶 Explorar medidas';
+
+            % Create AxesContextMenu
+            app.AxesContextMenu = uicontextmenu(app.UIFigure);
+
+            % Create AxesMenu
+            app.AxesMenu = uimenu(app.AxesContextMenu);
+            app.AxesMenu.MenuSelectedFcn = createCallbackFcn(app, @onAxesMenuSelected, true);
+            app.AxesMenu.Text = '📶 Explorar medidas';
 
             % Show the figure after all components are created
             app.UIFigure.Visible = 'on';

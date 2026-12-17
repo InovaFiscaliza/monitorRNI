@@ -125,7 +125,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         end
 
         %-----------------------------------------------------------------%
-        function initialValues(app, stationIdx)
+        function initialValues(app, stationIdx, customPoint)
             set([app.StationLocationPanel, app.SensorPanel, app.MeasPanel], 'BorderColor', [0.8 0.8 0.8])
             
             app.UIAxes = plot.axesCreationController(app.AxesContainer, app.mainApp.General);
@@ -139,7 +139,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             set(app.AlturaEditField, 'Limits', [0 Inf], 'ValueDisplayFormat', '%.1f', 'AllowEmpty', 'on', 'Value', [])
 
             loadEquipmentTable(app)
-            loadSelectedStation(app, stationIdx)
+            loadSelectedStation(app, stationIdx, customPoint)
 
             updateEquipmentItems(app, 'all')
         end
@@ -385,31 +385,50 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         end
 
         %-----------------------------------------------------------------%
-        function loadStationData(app, rowIdx)
+        function loadStationData(app, rowIdx, customPoint)
             % Os dados do local (estação ou ponto crítico) são provenientes da 
             % linha selecionada em auxApp.winMonitoringPlan (tabela de estações) 
             % ou em auxApp.winExternalRequest (tabela de pontos). O nº da estação e o 
             % ID do local são mantidos para registro das medidas ("Station" é -1 
             % para ponto crítico).
-            referenceTable = manualMeasurementReference(app.mainApp.projectData, app.Context);
+            %
+            % Se "customPoint" (struct com "Latitude" e "Longitude") for informado, 
+            % o local é um ponto crítico avulso, selecionado no plot de 
+            % auxApp.winMonitoringPlan: não possui linha na tabela e suas 
+            % coordenadas não são editáveis, pois compõem o "ID".
+            if ~isempty(customPoint)
+                latitude  = round(customPoint.Latitude,  6);
+                longitude = round(customPoint.Longitude, 6);
 
-            app.StationIdx = rowIdx;
-            app.StationId  = double(referenceTable.Station(rowIdx));
-            app.PointId    = referenceTable.ID{rowIdx};
-            app.PointType  = referenceTable.Type{rowIdx};
-            app.StationLatitude.Value  = referenceTable.Latitude(rowIdx);
-            app.StationLongitude.Value = referenceTable.Longitude(rowIdx);
+                app.StationIdx = [];
+                app.StationId  = -1;
+                [app.PointId, app.PointType] = model.ProjectBase.manualMeasurementID(app.StationId, latitude, longitude);
+                app.StationLatitude.Value  = latitude;
+                app.StationLongitude.Value = longitude;
+                app.StationInfo = struct('Service', '', 'Municipality', '', 'UF', '');
 
-            stationInfo = referenceStationInfo(app, app.PointId, app.StationId);
-            app.StationInfo = struct( ...
-                'Service',      stationInfo.Service,      ...
-                'Municipality', stationInfo.Municipality, ...
-                'UF',           stationInfo.UF);
+                app.ToggleEditMode.Visible = false;
 
-            % A edição das coordenadas é restrita às estações do PM-RNI, já que 
-            % as dos pontos da demanda externa não são editáveis.
-            app.ToggleEditMode.Visible = strcmp(app.Context, 'MONITORINGPLAN');
+            else
+                referenceTable = manualMeasurementReference(app.mainApp.projectData, app.Context);
 
+                app.StationIdx = rowIdx;
+                app.StationId  = double(referenceTable.Station(rowIdx));
+                app.PointId    = referenceTable.ID{rowIdx};
+                app.PointType  = referenceTable.Type{rowIdx};
+                app.StationLatitude.Value  = referenceTable.Latitude(rowIdx);
+                app.StationLongitude.Value = referenceTable.Longitude(rowIdx);
+
+                stationInfo = referenceStationInfo(app, app.PointId, app.StationId);
+                app.StationInfo = struct( ...
+                    'Service',      stationInfo.Service,      ...
+                    'Municipality', stationInfo.Municipality, ...
+                    'UF',           stationInfo.UF);
+
+                % A edição das coordenadas é restrita às estações do PM-RNI, já que 
+                % as dos pontos da demanda externa não são editáveis.
+                app.ToggleEditMode.Visible = strcmp(app.Context, 'MONITORINGPLAN');
+            end
             app.StationCoordinates = struct('Latitude', app.StationLatitude.Value, 'Longitude', app.StationLongitude.Value);
             updateStationNumber(app)
             updateLocationRefresh(app)
@@ -511,13 +530,19 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         end
 
         %-----------------------------------------------------------------%
-        function loadSelectedStation(app, stationIdx)
+        function loadSelectedStation(app, stationIdx, customPoint)
+            arguments
+                app
+                stationIdx
+                customPoint = []
+            end
+
             % A medição em edição é descartada e os campos do sensor e a data 
             % da medição são mantidos, facilitando o registro em estações 
             % sucessivas com o mesmo equipamento.
             app.EditingNode = [];
 
-            loadStationData(app, stationIdx)
+            loadStationData(app, stationIdx, customPoint)
             loadStationMeasurements(app)
             plotStation(app)
             refreshMeasurementPlot(app)
@@ -1363,14 +1388,20 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
     methods (Access = private)
 
         % Code that executes after component creation
-        function startupFcn(app, mainApp, callingApp, context, stationIdx)
+        function startupFcn(app, mainApp, callingApp, context, stationIdx, varargin)
+
+            % "customPoint" (opcional): ponto crítico avulso (ver loadStationData).
+            customPoint = [];
+            if ~isempty(varargin)
+                customPoint = varargin{1};
+            end
                        
             try
                 appEngine.boot(app, app.Role, mainApp, callingApp)
 
                 app.Context = context;
                 applyJSCustomizations(app)
-                initialValues(app, stationIdx)
+                initialValues(app, stationIdx, customPoint)
                 
             catch ME
                 ui.Dialog(app.UIFigure, 'error', getReport(ME), 'CloseFcn', @(~,~)closeFcn(app));
@@ -1902,7 +1933,7 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             app.MeasAverageType.BackgroundColor = [1 1 1];
             app.MeasAverageType.Layout.Row = 6;
             app.MeasAverageType.Layout.Column = 1;
-            app.MeasAverageType.Value = '';
+            app.MeasAverageType.Value = 'Temporal';
 
             % Create MeasLevelLabel
             app.MeasLevelLabel = uilabel(app.MeasGrid);

@@ -296,6 +296,49 @@ classdef (Abstract) Interactivity
         end
 
         %-----------------------------------------------------------------%
+        % PONTO CLICADO EM SCATTER (EX: CONTEXT MENU)
+        %-----------------------------------------------------------------%
+        function HitPointCapture(hFigure, hAxes)
+            % O menu de contexto não informa qual ponto foi clicado, e atribuir 
+            % ButtonDownFcn aos objetos desabilita datatips e pan do eixo. Por isso, 
+            % o ponto é registrado a cada clique na figura (evento WindowMousePress), 
+            % ficando disponível em getappdata(hAxes, 'LastHit') - vazio se o 
+            % clique não foi em um scatter do eixo; ou struct com os campos "Tag" 
+            % do scatter, "Index" do ponto e "Latitude"/"Longitude" dele.
+            % O listener é eliminado junto com o eixo.
+            hListener = addlistener(hFigure, 'WindowMousePress', @(~, evt)plot.axes.Interactivity.HitPointStore(evt, hAxes));
+            addlistener(hAxes, 'ObjectBeingDestroyed', @(~, ~)delete(hListener));
+        end
+
+        %-----------------------------------------------------------------%
+        function HitPointStore(evt, hAxes)
+            if ~isvalid(hAxes)
+                return
+            end
+
+            hit = [];
+
+            try
+                % As propriedades "HitObject" e "IntersectionPoint" do evento não 
+                % são documentadas. IntersectionPoint = [latitude, longitude, 0] 
+                % no ponto do scatter atingido.
+                hObject = evt.HitObject;
+
+                if isa(hObject, 'matlab.graphics.chart.primitive.Scatter') && isequal(hObject.Parent, hAxes)
+                    latitudes  = hObject.LatitudeData(:);
+                    longitudes = hObject.LongitudeData(:);
+                    point      = evt.IntersectionPoint;
+
+                    [~, idx] = min((latitudes - point(1)).^2 + ((longitudes - point(2)) .* cosd(point(1))).^2);
+                    hit = struct('Tag', hObject.Tag, 'Index', idx, 'Latitude', latitudes(idx), 'Longitude', longitudes(idx));
+                end
+            catch
+            end
+
+            setappdata(hAxes, 'LastHit', hit)
+        end
+
+        %-----------------------------------------------------------------%
         % GEOGRAPHICREGIONZOOM
         %-----------------------------------------------------------------%
         function GeographicRegionZoomInteraction(hAxes, hToolbarButton)
