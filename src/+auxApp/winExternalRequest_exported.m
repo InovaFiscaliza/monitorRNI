@@ -3,6 +3,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
     % Properties that correspond to app components
     properties (Access = public)
         UIFigure                   matlab.ui.Figure
+        PointListLabel_2           matlab.ui.control.Label
         GridLayout                 matlab.ui.container.GridLayout
         DockModule                 matlab.ui.container.GridLayout
         DockCloseButton            matlab.ui.control.Image
@@ -17,21 +18,6 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
         AxesContainer              matlab.ui.container.Panel
         LeftPanel                  matlab.ui.container.Panel
         LeftPanelGrid              matlab.ui.container.GridLayout
-        AddNewPointPanel           matlab.ui.container.Panel
-        AddNewPointGrid            matlab.ui.container.GridLayout
-        NewPointDescriptionLabel   matlab.ui.control.Label
-        NewPointDescription        matlab.ui.control.EditField
-        NewPointLongitudeLabel     matlab.ui.control.Label
-        NewPointLongitude          matlab.ui.control.NumericEditField
-        NewPointLatitude           matlab.ui.control.NumericEditField
-        NewPointLatitudeLabel      matlab.ui.control.Label
-        NewPointStation            matlab.ui.control.NumericEditField
-        NewPointStationLabel       matlab.ui.control.Label
-        NewPointType               matlab.ui.control.DropDown
-        NewPointTypeLabel          matlab.ui.control.Label
-        AddNewPointCancel          matlab.ui.control.Image
-        AddNewPointConfirm         matlab.ui.control.Image
-        AddNewPointMode            matlab.ui.control.Image
         PointList                  matlab.ui.container.Tree
         PointListLabel             matlab.ui.control.Label
         TreeFileLocations          matlab.ui.container.Tree
@@ -89,6 +75,110 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
 
     methods (Access = public)
+        %-----------------------------------------------------------------%
+        % ## PONTOS CRÍTICOS ##
+        % Funções usadas pelo auxApp.dockExternalData na inclusão de pontos.
+        %-----------------------------------------------------------------%
+        function [latitude, longitude] = findStationCoordinates(app, station)
+            % Coordenadas da estação, obtidas do RFDataHub ou, se ausente, da
+            % tabela de estações do PM-RNI (vazias se não localizada).
+            latitude  = [];
+            longitude = [];
+
+            if isempty(station) || station <= 0
+                return
+            end
+
+            rfDataHubIdx = find(app.mainApp.rfDataHub.Station == station, 1);
+            if ~isempty(rfDataHubIdx)
+                latitude  = round(double(app.mainApp.rfDataHub.Latitude(rfDataHubIdx)),  6);
+                longitude = round(double(app.mainApp.rfDataHub.Longitude(rfDataHubIdx)), 6);
+                return
+            end
+
+            stationTable = app.projectData.modules.MONITORINGPLAN.stationTable;
+            stationIdx   = find(stationTable.("Estação") == station, 1);
+            if ~isempty(stationIdx)
+                latitude  = round(stationTable.Latitude(stationIdx),  6);
+                longitude = round(stationTable.Longitude(stationIdx), 6);
+            end
+        end
+
+        %-----------------------------------------------------------------%
+        function [msgWarning, pointIdx] = addPoint(app, pointType, station, latitude, longitude, description)
+            % "pointIdx" é a linha do ponto em "pointsTable": a do ponto incluído
+            % ou, se ele já constava, a do existente (nesse caso, "msgWarning"
+            % informa a duplicidade). Vazio se os dados forem inválidos.
+            msgWarning = '';
+            pointIdx   = [];
+            limits     = app.mainApp.General.context.EXTERNALREQUEST.locationLimits;
+
+            if isempty(pointType) || isempty(latitude) || isempty(longitude)
+                msgWarning = 'Um novo ponto crítico somente poderá ser incluído se definido o seu tipo e coordenadas geográficas.';
+
+            elseif strcmp(pointType, 'Estação') && (isempty(station) || station <= 0)
+                msgWarning = 'Informe o nº da estação.';
+
+            elseif latitude  < limits.lat.min || latitude  > limits.lat.max || ...
+                   longitude < limits.lng.min || longitude > limits.lng.max
+
+                msgWarning = sprintf([ ...
+                    'Um novo ponto crítico somente poderá ser incluído ' ...
+                    'se definido dentro dos limites:<br>' ...
+                    '• Latitude: %.2fº a %.2fº<br>' ...
+                    '• Longitude: %.2fº a %.2fº' ...
+                ], limits.lat.min, limits.lat.max, limits.lng.min, limits.lng.max);
+            end
+
+            if ~isempty(msgWarning)
+                return
+            end
+
+            % CRIA ID DO NOVO PONTO
+            switch pointType
+                case 'Estação'
+                    pointId = num2str(station);
+                otherwise
+                    pointId = pointType;
+            end
+            pointId = sprintf('%s @ (%.6f, %.6f)', pointId, latitude, longitude);
+
+            % VERIFICA SE ESSE ID JÁ TINHA SIDO INCLUÍDO
+            pointIdx = find(strcmp(app.projectData.modules.EXTERNALREQUEST.pointsTable_I.ID, pointId), 1);
+            if ~isempty(pointIdx)
+                msgWarning = 'Registro já consta na lista de pontos sob análise.';
+                return
+            end
+
+            valuesToFill = {
+                pointId,          ...
+                pointType,        ...
+                station,          ...
+                latitude,         ...
+                longitude,        ...
+                description,      ...
+                categorical("-"), ...
+                '',               ...
+                false
+            };
+            updatePointsTable(app.projectData, app.measData, app.mainApp.General, 'onPointAdded', valuesToFill)
+            pointIdx = height(app.projectData.modules.EXTERNALREQUEST.pointsTable_I);
+
+            % ATUALIZA ÁRVORE DE PONTOS CRÍTICOS
+            buildPointsTree(app)
+
+            % ANÁLISA DOS PONTOS CRÍTICOS, ATUALIZANDO TABELA E PLOT
+            refreshAnalysis(app)
+        end
+
+        %-----------------------------------------------------------------%
+        function selectPoint(app, pointIdx)
+            app.UITable.Selection = pointIdx;
+            scroll(app.UITable, 'row', pointIdx)
+
+            onUITableSelectionChanged(app, struct('PreviousSelection', [], 'Selection', pointIdx))
+        end
+
         %-----------------------------------------------------------------%
         function ipcSecondaryJSEventsHandler(app, event)
             try
@@ -176,11 +266,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
                             % auxApp.dockManualMeasurement >> winMonitorRNI >> auxApp.winExternalRequest
                             case 'onStationSelectionChanged'
-                                selection = varargin{1};
-                                app.UITable.Selection = selection;
-                                scroll(app.UITable, 'row', selection)
-
-                                onUITableSelectionChanged(app, struct('PreviousSelection', [], 'Selection', selection))
+                                selectPoint(app, varargin{1})
 
                             % auxApp.winExternalRequest >> winMonitorRNI >> auxApp.winExternalRequest
                             case 'auxApp.winExternalRequest.TreePoints'
@@ -208,9 +294,6 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                 app.AxesRestoreViewButton;
                 app.AxesRegionZoomButton;
                 app.AxesExportGraphicsButton;
-                app.AddNewPointMode;
-                app.AddNewPointConfirm;
-                app.AddNewPointCancel;
                 app.PointList;
                 app.LeftPanelVisibilityButton;
                 app.PlotTableLayoutButton;
@@ -229,9 +312,6 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                 sendEventToHTMLSource(app.jsBackDoor, 'initializeComponents', { ...
                     struct('appName', appName, 'dataTag', app.AxesToolbar.UserData.id, 'styleImportant', struct('borderTopLeftRadius', '0', 'borderTopRightRadius', '0')), ...
                     struct('appName', appName, 'dataTag', app.LeftPanel.UserData.id, 'style', struct('borderRadius', '5px')), ...
-                    struct('appName', appName, 'dataTag', app.AddNewPointMode.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Alterna visibilidade do painel de inclusão de ponto')), ...
-                    struct('appName', appName, 'dataTag', app.AddNewPointConfirm.UserData.id, 'tooltip', struct('defaultPosition', 'top',    'textContent', 'Confirma edição')), ...
-                    struct('appName', appName, 'dataTag', app.AddNewPointCancel.UserData.id, 'tooltip', struct('defaultPosition', 'top',    'textContent', 'Cancela edição')), ...
                     struct('appName', appName, 'dataTag', app.LeftPanelVisibilityButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Alterna visibilidade do painel')), ...
                     struct('appName', appName, 'dataTag', app.PlotTableLayoutButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Alterna entre três layouts do conjunto plot+tabela<br>(apenas plot, apenas tabela ou plot+tabela)')), ...
                     struct('appName', appName, 'dataTag', app.ManualMeasurementButton.UserData.id, 'tooltip', struct('defaultPosition', 'top', 'textContent', 'Explora medidas inseridas manualmente')), ...
@@ -291,8 +371,6 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             % Especificidades do auxApp.winExternalRequest em relação ao
             % auxApp.winMonitoringPlan:
             buildPointsTree(app)
-            app.NewPointType.Items = [{''}; app.mainApp.General.context.EXTERNALREQUEST.locationType];
-            setAddPointPanelEnabled(app, 'off')
         end
 
         %-----------------------------------------------------------------%
@@ -398,7 +476,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             pointsTableNonEmpty             = ~isempty(app.projectData.modules.(app.Context).pointsTable);
             reportFinalVersionGenerated     = ~isempty(app.projectData.modules.(app.Context).generatedFiles.lastHTMLDocFullPath);
             
-            app.ManualMeasurementButton.Enable = measDataNonEmpty && ~isempty(app.UITable.Selection);
+            app.ManualMeasurementButton.Enable = measDataNonEmpty;
             app.ExportFilesButton.Enable     = measDataNonEmpty && pointsTableNonEmpty;
             app.GenerateReport.Enable  = measDataNonEmpty && pointsTableNonEmpty;
             app.UploadFinalFile.Enable = reportFinalVersionGenerated;
@@ -482,34 +560,6 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                 nodeText = sprintf('<br><b>%s</b><br><font style="color: gray; font-size: 10px;">%s<br>"%s"</font><br><br>', pointId{1}, pointId{2}, description);
 
                 uitreenode(app.PointList, 'Text', nodeText, 'NodeData', ii, 'Icon', 'location.svg', 'ContextMenu', app.ContextMenu);
-            end
-        end
-
-        %-----------------------------------------------------------------%
-        function setAddPointPanelEnabled(app, status)
-            arguments
-                app 
-                status char {mustBeMember(status, {'on', 'off'})}
-            end            
-
-            switch status
-                case 'on'
-                    app.AddNewPointMode.ImageSource = 'addFiles_32Filled.png';
-                    app.AddNewPointMode.UserData.status = true;
-                    
-                    app.LeftPanelGrid.RowHeight(10:11) = {170, 5};
-                    app.LeftPanelGrid.ColumnWidth(end-1:end) = {18, 18};
-                    set([app.AddNewPointConfirm, app.AddNewPointCancel], 'Enable', 'on')
-                    app.AddNewPointPanel.Visible = 'on';
-
-                case 'off'
-                    app.AddNewPointMode.ImageSource = 'addFiles_32.png';
-                    app.AddNewPointMode.UserData.status = false;
-
-                    app.LeftPanelGrid.RowHeight(10:11) = {0, 0};
-                    app.LeftPanelGrid.ColumnWidth(end-1:end) = {0,0};
-                    set([app.AddNewPointConfirm, app.AddNewPointCancel], 'Enable', 'off')
-                    app.AddNewPointPanel.Visible = 'off';
             end
         end
 
@@ -1084,150 +1134,6 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
         end
 
-        % Image clicked function: AddNewPointCancel, AddNewPointConfirm, 
-        % ...and 1 other component
-        function onNewPointEditionModeButtonClicked(app, event)
-            
-            switch event.Source
-                case app.AddNewPointMode
-                    app.AddNewPointMode.UserData.status = ~app.AddNewPointMode.UserData.status;
-                    
-                    if app.AddNewPointMode.UserData.status
-                        setAddPointPanelEnabled(app, 'on')
-                    else
-                        setAddPointPanelEnabled(app, 'off')
-                    end
-
-                case app.AddNewPointConfirm
-                    % VALIDAÇÃO
-                    msgWarning = '';
-                    if isempty(app.NewPointType.Value) || isempty(app.NewPointLatitude.Value) || isempty(app.NewPointLongitude.Value)
-                        msgWarning = 'Um novo ponto crítico somente poderá ser incluído se definido o seu tipo e coordenadas geográficas.';
-
-                    elseif app.NewPointLatitude.Value  < app.mainApp.General.context.EXTERNALREQUEST.locationLimits.lat.min || ...
-                           app.NewPointLatitude.Value  > app.mainApp.General.context.EXTERNALREQUEST.locationLimits.lat.max || ...
-                           app.NewPointLongitude.Value < app.mainApp.General.context.EXTERNALREQUEST.locationLimits.lng.min || ...
-                           app.NewPointLongitude.Value > app.mainApp.General.context.EXTERNALREQUEST.locationLimits.lng.max
-                        
-                        msgWarning = sprintf([ ...
-                            'Um novo ponto crítico somente poderá ser incluído ' ...
-                            'se definido dentro dos limites:<br>' ...
-                            '• Latitude: %.2fº a %.2fº<br>' ...
-                            '• Longitude: %.2fº a %.2fº' ...
-                        ], app.mainApp.General.context.EXTERNALREQUEST.locationLimits.lat.min, app.mainApp.General.context.EXTERNALREQUEST.locationLimits.lat.max, app.mainApp.General.context.EXTERNALREQUEST.locationLimits.lng.min, app.mainApp.General.context.EXTERNALREQUEST.locationLimits.lng.max);
-
-                    end
-
-                    if ~isempty(msgWarning)
-                        ui.Dialog(app.UIFigure, 'warning', msgWarning);
-                        return
-                    end
-        
-                    % CRIA ID DO NOVO PONTO
-                    switch app.NewPointType.Value
-                        case 'Estação'
-                            pointId = num2str(app.NewPointStation.Value);
-                        otherwise
-                            pointId = app.NewPointType.Value;
-                    end
-                    pointId = sprintf('%s @ (%.6f, %.6f)', pointId, app.NewPointLatitude.Value, app.NewPointLongitude.Value);
-        
-                    % VERIFICA SE ESSE ID JÁ TINHA SIDO INCLUÍDO
-                    if any(strcmp(app.projectData.modules.EXTERNALREQUEST.pointsTable_I.ID, pointId))
-                        ui.Dialog(app.UIFigure, 'warning', 'Registro já consta na lista de pontos sob análise.');
-                        return
-                    end
-
-                    valuesToFill = {
-                        pointId,                       ...
-                        app.NewPointType.Value,        ...
-                        app.NewPointStation.Value,     ...
-                        app.NewPointLatitude.Value,    ...
-                        app.NewPointLongitude.Value,   ...
-                        app.NewPointDescription.Value, ...
-                        categorical("-"),              ...
-                        '',                            ...
-                        false
-                    };
-                    updatePointsTable(app.projectData, app.measData, app.mainApp.General, 'onPointAdded', valuesToFill)
-        
-                    % ATUALIZA ÁRVORE DE PONTOS CRÍTICOS
-                    buildPointsTree(app)
-        
-                    % ANÁLISA DOS PONTOS CRÍTICOS, ATUALIZANDO TABELA E PLOT
-                    refreshAnalysis(app)
-
-                    % DESABILITA MODO DE INCLUSÃO DE PONTO
-                    setAddPointPanelEnabled(app, 'off')
-
-                case app.AddNewPointCancel
-                    setAddPointPanelEnabled(app, 'off')
-            end
-
-        end
-
-        % Value changed function: NewPointType
-        function onNewPointTypeValueChanged(app, event)
-
-            switch app.NewPointType.Value
-                case 'Estação'
-                    set([app.NewPointStationLabel, app.NewPointStation], 'Visible', 'on')
-                    set([app.NewPointLatitude, app.NewPointLongitude],  'Value', [], 'Enable', 'off')
-                    app.NewPointType.Layout.Column = 1;
-
-                    focus(app.NewPointStation)
-
-                otherwise
-                    app.NewPointStationLabel.Visible = 'off';
-                    set(app.NewPointStation, 'Value', -1, 'Visible', 'off')
-                    set([app.NewPointLatitude, app.NewPointLongitude], 'Enable', 'on')
-                    app.NewPointType.Layout.Column = [1 2];
-            end
-
-        end
-
-        % Value changed function: NewPointStation
-        function onNewPointStationValueChanged(app, event)
-            
-            rfDataHubIdx = [];
-            lat = [];
-            lng = [];
-
-            if ~isempty(app.NewPointStation.Value) && app.NewPointStation.Value > 0
-                rfDataHubIdx = find(app.mainApp.rfDataHub.Station == app.NewPointStation.Value, 1);
-
-                if ~isempty(rfDataHubIdx)
-                    lat = round(app.mainApp.rfDataHub.Latitude(rfDataHubIdx),  6);
-                    lng = round(app.mainApp.rfDataHub.Longitude(rfDataHubIdx), 6);
-
-                else
-                    rfDataHubIdx = find(app.projectData.modules.MONITORINGPLAN.stationTable.("Estação") == app.NewPointStation.Value, 1);
-
-                    if ~isempty(rfDataHubIdx)
-                        lat = round(app.projectData.modules.MONITORINGPLAN.stationTable.Latitude(rfDataHubIdx),  6);
-                        lng = round(app.projectData.modules.MONITORINGPLAN.stationTable.Longitude(rfDataHubIdx), 6);
-                    end
-                end
-            end
-
-            if ~isempty(rfDataHubIdx)
-                set(app.NewPointLatitude,  'Value', lat, 'Enable', 'on')
-                set(app.NewPointLongitude, 'Value', lng, 'Enable', 'on')
-
-            else
-                set(app.NewPointLatitude,  'Value', [], 'Enable', 'off')
-                set(app.NewPointLongitude, 'Value', [], 'Enable', 'off')
-            end
-
-        end
-
-        % Value changed function: NewPointLatitude
-        function onNewPointLatitudeValueChanged(app, event)
-
-            focus(app.NewPointLongitude)
-
-        end
-
         % Selection changed function: PointList
         function onPointListSelectionChanged(app, event)
 
@@ -1264,9 +1170,6 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             end
 
             plotSelectedPoint(app)
-
-            % O botão de medidas manuais depende da seleção de uma linha da tabela.
-            app.ManualMeasurementButton.Enable = ~isempty(app.measData) && ~isempty(app.UITable.Selection);
 
         end
 
@@ -1312,10 +1215,26 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
         % Callback function: ManualMeasurementButton, ManualMeasurementMenu
         function onManualMeasurementButtonClicked(app, event)
 
-            % A linha selecionada da tabela corresponde à de "pointsTable". Estações 
-            % e pontos críticos são tratados pelo auxApp.dockManualMeasurement.
-            if ~isempty(app.UITable.Selection)
-                ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ManualMeasurement', app.Context, app.UITable.Selection)
+            % Abre o auxApp.dockExternalData, no qual os dados do ponto são 
+            % conferidos antes de prosseguir para as medidas manuais. Havendo 
+            % pontos na tabela, usa-se a linha selecionada (que corresponde à de 
+            % "pointsTable") ou, não havendo seleção, a primeira. Sem pontos, a 
+            % referência é a primeira medida dos arquivos plotados, aberta como 
+            % ponto crítico avulso.
+            if ~isempty(app.UITable.Data)
+                if isempty(app.UITable.Selection)
+                    app.UITable.Selection = 1;
+                    scroll(app.UITable, 'row', 1)
+                    onUITableSelectionChanged(app, struct('PreviousSelection', [], 'Selection', 1))
+                end
+                ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ExternalData', app.Context, app.UITable.Selection)
+
+            elseif ~isempty(app.measData) && ~isempty(app.measTable)
+                customPoint = struct('Latitude', app.measTable.Latitude(1), 'Longitude', app.measTable.Longitude(1));
+                ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ExternalData', app.Context, [], customPoint)
+
+            else
+                ui.Dialog(app.UIFigure, 'warning', 'Não há pontos na tabela nem medidas no plot para servir de referência.');    
             end
 
         end
@@ -1339,18 +1258,23 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
                     app.UITable.Selection = hit.Index;
                     scroll(app.UITable, 'row', hit.Index)
                     onUITableSelectionChanged(app, struct('PreviousSelection', [], 'Selection', hit.Index))
-                    ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ManualMeasurement', app.Context, hit.Index)
+                    ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ExternalData', app.Context, hit.Index)
 
                 case 'SelectedPoint'
                     if ~isempty(app.UITable.Selection)
-                        ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ManualMeasurement', app.Context, app.UITable.Selection)
+                        ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ExternalData', app.Context, app.UITable.Selection)
                     end
 
                 case 'Measures'
                     customPoint = struct('Latitude', hit.Latitude, 'Longitude', hit.Longitude);
-                    ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ManualMeasurement', app.Context, [], customPoint)
+                    ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ExternalData', app.Context, [], customPoint)
             end
 
+        end
+
+        % Context menu opening function: AxesContextMenu
+        function AxesContextMenuOpening(app, event)
+            
         end
     end
 
@@ -1438,7 +1362,6 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.ManualMeasurementButton = uiimage(app.Toolbar);
             app.ManualMeasurementButton.ScaleMethod = 'none';
             app.ManualMeasurementButton.ImageClickedFcn = createCallbackFcn(app, @onManualMeasurementButtonClicked, true);
-            app.ManualMeasurementButton.Enable = 'off';
             app.ManualMeasurementButton.Layout.Row = [1 3];
             app.ManualMeasurementButton.Layout.Column = 4;
             app.ManualMeasurementButton.ImageSource = 'network-signal-16px.svg';
@@ -1523,8 +1446,8 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
             % Create LeftPanelGrid
             app.LeftPanelGrid = uigridlayout(app.LeftPanel);
-            app.LeftPanelGrid.ColumnWidth = {22, '1x', '1x', 18, 0, 0};
-            app.LeftPanelGrid.RowHeight = {92, 5, 12, 18, 5, 134, 20, 18, 5, 0, 0, '1x'};
+            app.LeftPanelGrid.ColumnWidth = {22, '1x'};
+            app.LeftPanelGrid.RowHeight = {92, 5, 12, 18, 5, 134, 20, 18, 5, '1x'};
             app.LeftPanelGrid.ColumnSpacing = 5;
             app.LeftPanelGrid.RowSpacing = 0;
             app.LeftPanelGrid.BackgroundColor = [1 1 1];
@@ -1542,7 +1465,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.ModuleIntro.WordWrap = 'on';
             app.ModuleIntro.FontColor = [0.129411764705882 0.129411764705882 0.129411764705882];
             app.ModuleIntro.Layout.Row = 1;
-            app.ModuleIntro.Layout.Column = [2 6];
+            app.ModuleIntro.Layout.Column = 2;
             app.ModuleIntro.Interpreter = 'html';
             app.ModuleIntro.Text = {'<b>Demanda externa</b>'; '<p style="padding: 2px; text-align: justify; font-size: 10px; color: gray; line-height: 13px">Análise de medições de campo elétrico realizadas no entorno de pontos de interesse pedidos pelo demandante, como escola, hospital etc.</p>'};
 
@@ -1552,7 +1475,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.TreeFileLocationsLabel.WordWrap = 'on';
             app.TreeFileLocationsLabel.FontSize = 11;
             app.TreeFileLocationsLabel.Layout.Row = [3 4];
-            app.TreeFileLocationsLabel.Layout.Column = [1 6];
+            app.TreeFileLocationsLabel.Layout.Column = [1 2];
             app.TreeFileLocationsLabel.Interpreter = 'html';
             app.TreeFileLocationsLabel.Text = {'Localidades de agrupamento:'; '<font style="color: gray; font-size: 10px;">(identificadas nos arquivos de medição)</font>'};
 
@@ -1561,14 +1484,14 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.TreeFileLocations.SelectionChangedFcn = createCallbackFcn(app, @onFileLocationsSelectionChanged, true);
             app.TreeFileLocations.FontSize = 11;
             app.TreeFileLocations.Layout.Row = 6;
-            app.TreeFileLocations.Layout.Column = [1 6];
+            app.TreeFileLocations.Layout.Column = [1 2];
 
             % Create PointListLabel
             app.PointListLabel = uilabel(app.LeftPanelGrid);
             app.PointListLabel.VerticalAlignment = 'bottom';
             app.PointListLabel.FontSize = 11;
             app.PointListLabel.Layout.Row = [7 8];
-            app.PointListLabel.Layout.Column = [1 3];
+            app.PointListLabel.Layout.Column = [1 2];
             app.PointListLabel.Interpreter = 'html';
             app.PointListLabel.Text = {'Pontos sob análise:'; '<font style="color: gray; font-size: 10px;">(pedidos pelo demandante)</font>'};
 
@@ -1576,137 +1499,8 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.PointList = uitree(app.LeftPanelGrid);
             app.PointList.SelectionChangedFcn = createCallbackFcn(app, @onPointListSelectionChanged, true);
             app.PointList.FontSize = 11;
-            app.PointList.Layout.Row = 12;
-            app.PointList.Layout.Column = [1 6];
-
-            % Create AddNewPointMode
-            app.AddNewPointMode = uiimage(app.LeftPanelGrid);
-            app.AddNewPointMode.ImageClickedFcn = createCallbackFcn(app, @onNewPointEditionModeButtonClicked, true);
-            app.AddNewPointMode.Layout.Row = 8;
-            app.AddNewPointMode.Layout.Column = 4;
-            app.AddNewPointMode.ImageSource = 'addFiles_32.png';
-
-            % Create AddNewPointConfirm
-            app.AddNewPointConfirm = uiimage(app.LeftPanelGrid);
-            app.AddNewPointConfirm.ImageClickedFcn = createCallbackFcn(app, @onNewPointEditionModeButtonClicked, true);
-            app.AddNewPointConfirm.Layout.Row = 8;
-            app.AddNewPointConfirm.Layout.Column = 5;
-            app.AddNewPointConfirm.ImageSource = 'Ok_32Green.png';
-
-            % Create AddNewPointCancel
-            app.AddNewPointCancel = uiimage(app.LeftPanelGrid);
-            app.AddNewPointCancel.ImageClickedFcn = createCallbackFcn(app, @onNewPointEditionModeButtonClicked, true);
-            app.AddNewPointCancel.Layout.Row = 8;
-            app.AddNewPointCancel.Layout.Column = 6;
-            app.AddNewPointCancel.ImageSource = 'Delete_32Red.png';
-
-            % Create AddNewPointPanel
-            app.AddNewPointPanel = uipanel(app.LeftPanelGrid);
-            app.AddNewPointPanel.AutoResizeChildren = 'off';
-            app.AddNewPointPanel.Visible = 'off';
-            app.AddNewPointPanel.Layout.Row = 10;
-            app.AddNewPointPanel.Layout.Column = [1 6];
-
-            % Create AddNewPointGrid
-            app.AddNewPointGrid = uigridlayout(app.AddNewPointPanel);
-            app.AddNewPointGrid.RowHeight = {17, 22, 22, 22, 22, 22};
-            app.AddNewPointGrid.RowSpacing = 5;
-            app.AddNewPointGrid.Padding = [10 10 10 5];
-            app.AddNewPointGrid.BackgroundColor = [1 1 1];
-
-            % Create NewPointTypeLabel
-            app.NewPointTypeLabel = uilabel(app.AddNewPointGrid);
-            app.NewPointTypeLabel.VerticalAlignment = 'bottom';
-            app.NewPointTypeLabel.FontSize = 10;
-            app.NewPointTypeLabel.Layout.Row = 1;
-            app.NewPointTypeLabel.Layout.Column = 1;
-            app.NewPointTypeLabel.Text = 'Tipo:';
-
-            % Create NewPointType
-            app.NewPointType = uidropdown(app.AddNewPointGrid);
-            app.NewPointType.Items = {};
-            app.NewPointType.ValueChangedFcn = createCallbackFcn(app, @onNewPointTypeValueChanged, true);
-            app.NewPointType.FontSize = 11;
-            app.NewPointType.BackgroundColor = [1 1 1];
-            app.NewPointType.Layout.Row = 2;
-            app.NewPointType.Layout.Column = [1 2];
-            app.NewPointType.Value = {};
-
-            % Create NewPointStationLabel
-            app.NewPointStationLabel = uilabel(app.AddNewPointGrid);
-            app.NewPointStationLabel.VerticalAlignment = 'bottom';
-            app.NewPointStationLabel.FontSize = 10;
-            app.NewPointStationLabel.Visible = 'off';
-            app.NewPointStationLabel.Layout.Row = 1;
-            app.NewPointStationLabel.Layout.Column = 2;
-            app.NewPointStationLabel.Text = 'Estação:';
-
-            % Create NewPointStation
-            app.NewPointStation = uieditfield(app.AddNewPointGrid, 'numeric');
-            app.NewPointStation.Limits = [-1 Inf];
-            app.NewPointStation.RoundFractionalValues = 'on';
-            app.NewPointStation.ValueDisplayFormat = '%d';
-            app.NewPointStation.AllowEmpty = 'on';
-            app.NewPointStation.ValueChangedFcn = createCallbackFcn(app, @onNewPointStationValueChanged, true);
-            app.NewPointStation.HorizontalAlignment = 'left';
-            app.NewPointStation.FontSize = 11;
-            app.NewPointStation.Visible = 'off';
-            app.NewPointStation.Layout.Row = 2;
-            app.NewPointStation.Layout.Column = 2;
-            app.NewPointStation.Value = [];
-
-            % Create NewPointLatitudeLabel
-            app.NewPointLatitudeLabel = uilabel(app.AddNewPointGrid);
-            app.NewPointLatitudeLabel.VerticalAlignment = 'bottom';
-            app.NewPointLatitudeLabel.FontSize = 10;
-            app.NewPointLatitudeLabel.Layout.Row = 3;
-            app.NewPointLatitudeLabel.Layout.Column = 1;
-            app.NewPointLatitudeLabel.Text = 'Latitude:';
-
-            % Create NewPointLatitude
-            app.NewPointLatitude = uieditfield(app.AddNewPointGrid, 'numeric');
-            app.NewPointLatitude.Limits = [-90 90];
-            app.NewPointLatitude.ValueDisplayFormat = '%.6f';
-            app.NewPointLatitude.AllowEmpty = 'on';
-            app.NewPointLatitude.ValueChangedFcn = createCallbackFcn(app, @onNewPointLatitudeValueChanged, true);
-            app.NewPointLatitude.HorizontalAlignment = 'left';
-            app.NewPointLatitude.FontSize = 11;
-            app.NewPointLatitude.Layout.Row = 4;
-            app.NewPointLatitude.Layout.Column = 1;
-            app.NewPointLatitude.Value = [];
-
-            % Create NewPointLongitude
-            app.NewPointLongitude = uieditfield(app.AddNewPointGrid, 'numeric');
-            app.NewPointLongitude.Limits = [-180 180];
-            app.NewPointLongitude.ValueDisplayFormat = '%.6f';
-            app.NewPointLongitude.AllowEmpty = 'on';
-            app.NewPointLongitude.HorizontalAlignment = 'left';
-            app.NewPointLongitude.FontSize = 11;
-            app.NewPointLongitude.Layout.Row = 4;
-            app.NewPointLongitude.Layout.Column = 2;
-            app.NewPointLongitude.Value = [];
-
-            % Create NewPointLongitudeLabel
-            app.NewPointLongitudeLabel = uilabel(app.AddNewPointGrid);
-            app.NewPointLongitudeLabel.VerticalAlignment = 'bottom';
-            app.NewPointLongitudeLabel.FontSize = 10;
-            app.NewPointLongitudeLabel.Layout.Row = 3;
-            app.NewPointLongitudeLabel.Layout.Column = 2;
-            app.NewPointLongitudeLabel.Text = 'Longitude:';
-
-            % Create NewPointDescription
-            app.NewPointDescription = uieditfield(app.AddNewPointGrid, 'text');
-            app.NewPointDescription.FontSize = 11;
-            app.NewPointDescription.Layout.Row = 6;
-            app.NewPointDescription.Layout.Column = [1 2];
-
-            % Create NewPointDescriptionLabel
-            app.NewPointDescriptionLabel = uilabel(app.AddNewPointGrid);
-            app.NewPointDescriptionLabel.VerticalAlignment = 'bottom';
-            app.NewPointDescriptionLabel.FontSize = 10;
-            app.NewPointDescriptionLabel.Layout.Row = 5;
-            app.NewPointDescriptionLabel.Layout.Column = [1 2];
-            app.NewPointDescriptionLabel.Text = 'Descrição:';
+            app.PointList.Layout.Row = 10;
+            app.PointList.Layout.Column = [1 2];
 
             % Create AxesContainer
             app.AxesContainer = uipanel(app.Document);
@@ -1804,6 +1598,14 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
             app.DockCloseButton.Layout.Column = 2;
             app.DockCloseButton.ImageSource = 'Delete_12SVG_white.svg';
 
+            % Create PointListLabel_2
+            app.PointListLabel_2 = uilabel(app.UIFigure);
+            app.PointListLabel_2.VerticalAlignment = 'bottom';
+            app.PointListLabel_2.FontSize = 11;
+            app.PointListLabel_2.Interpreter = 'html';
+            app.PointListLabel_2.Position = [320 -99 187 38];
+            app.PointListLabel_2.Text = {'Pontos sob análise:'; '<font style="color: gray; font-size: 10px;">(pedidos pelo demandante)</font>'};
+
             % Create ContextMenu
             app.ContextMenu = uicontextmenu(app.UIFigure);
             app.ContextMenu.Tag = 'auxApp.winExternalRequest';
@@ -1820,6 +1622,7 @@ classdef winExternalRequest_exported < matlab.apps.AppBase
 
             % Create AxesContextMenu
             app.AxesContextMenu = uicontextmenu(app.UIFigure);
+            app.AxesContextMenu.ContextMenuOpeningFcn = createCallbackFcn(app, @AxesContextMenuOpening, true);
             app.AxesContextMenu.Tag = 'auxApp.winExternalRequest';
 
             % Create AxesMenu

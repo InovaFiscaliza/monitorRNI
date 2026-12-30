@@ -437,12 +437,19 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
 
         %-----------------------------------------------------------------%
         function updateStationNumber(app)
+            if app.StationId > 0
+                locationText = 'da estação';
+            else
+                locationText = 'do ponto crítico';
+            end
+
             switch app.Context
                 case 'MONITORINGPLAN'
-                    introText = 'Registre, importe e exporte medidas pontuais feitas no entorno da estação para compor a análise do PM-RNI';
+                    analysisText = 'do PM-RNI';
                 case 'EXTERNALREQUEST'
-                    introText = 'Registre, importe e exporte medidas pontuais feitas no entorno do local para compor a análise da demanda externa';
+                    analysisText = 'da demanda externa';
             end
+            introText = sprintf('Registre, importe e exporte medidas pontuais feitas no entorno %s para compor a análise %s', locationText, analysisText);
 
             titleText = 'Registro manual de medições';
 
@@ -547,6 +554,71 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
             plotStation(app)
             refreshMeasurementPlot(app)
             ensureMeasuresVisible(app)
+        end
+
+        %-----------------------------------------------------------------%
+        function navigateStations(app, step)
+            % Percorre as estações da tabela da janela chamadora (step = -1 ou 1). 
+            % "rowList" são linhas de "stationTable"/"pointsTable" e "tableRows" 
+            % as linhas correspondentes na tabela da janela chamadora. A tabela 
+            % de estações (PM-RNI) pode estar filtrada, sendo mapeada em "UserData".
+            switch app.Context
+                case 'MONITORINGPLAN'
+                    rowList   = app.callingApp.UITable.UserData;
+                    tableRows = 1:numel(rowList);
+
+                case 'EXTERNALREQUEST'
+                    referenceTable = manualMeasurementReference(app.mainApp.projectData, app.Context);
+                    rowList   = find(referenceTable.Station > 0);
+                    tableRows = rowList;
+            end
+
+            currentPosition = find(rowList == app.StationIdx, 1);
+            if isempty(currentPosition)
+                return
+            end
+            newPosition = mod(currentPosition - 1 + step, numel(rowList)) + 1;
+
+            ipcMainMatlabCallsHandler(app.mainApp, app, 'onStationSelectionChanged', app.Context, tableRows(newPosition))
+            loadSelectedStation(app, rowList(newPosition))
+        end
+
+        %-----------------------------------------------------------------%
+        function navigateCriticalPoints(app, step)
+            % Percorre os pontos críticos com medidas registradas, constem ou não 
+            % na tabela da janela chamadora. O ponto corrente é incluído na lista, 
+            % mesmo sem medidas, para servir de referência da posição.
+            manualTable = projectManualTable(app);
+            idList      = unique([manualTable.ID(manualTable.Station <= 0); {app.PointId}]);
+            if isscalar(idList)
+                return
+            end
+
+            currentPosition = find(strcmp(idList, app.PointId), 1);
+            newId = idList{mod(currentPosition - 1 + step, numel(idList)) + 1};
+
+            referenceTable = manualMeasurementReference(app.mainApp.projectData, app.Context);
+            rowIdx = find(strcmp(referenceTable.ID, newId), 1);
+
+            if ~isempty(rowIdx)
+                % Ponto da tabela da demanda externa: a seleção é sincronizada.
+                ipcMainMatlabCallsHandler(app.mainApp, app, 'onStationSelectionChanged', app.Context, rowIdx)
+                loadSelectedStation(app, rowIdx)
+            else
+                loadSelectedStation(app, [], coordinatesFromID(app, newId))
+            end
+        end
+
+        %-----------------------------------------------------------------%
+        function coordinates = coordinatesFromID(app, id)
+            % Coordenadas contidas no "ID" (ver model.ProjectBase.manualMeasurementID); 
+            % vazio se o formato não for reconhecido.
+            coordinates = [];
+            tokens = regexp(id, '\((?<latitude>[^,]+), (?<longitude>[^)]+)\)$', 'names', 'once');
+
+            if ~isempty(tokens)
+                coordinates = struct('Latitude', str2double(tokens.latitude), 'Longitude', str2double(tokens.longitude));
+            end
         end
 
         %-----------------------------------------------------------------%
@@ -1070,10 +1142,10 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
                 stationInfo.Latitude  = referenceTable.Latitude(referenceIdx);
                 stationInfo.Longitude = referenceTable.Longitude(referenceIdx);
             else
-                coordinates = regexp(id, '\((?<latitude>[^,]+), (?<longitude>[^)]+)\)$', 'names', 'once');
+                coordinates = coordinatesFromID(app, id);
                 if ~isempty(coordinates)
-                    stationInfo.Latitude  = str2double(coordinates.latitude);
-                    stationInfo.Longitude = str2double(coordinates.longitude);
+                    stationInfo.Latitude  = coordinates.Latitude;
+                    stationInfo.Longitude = coordinates.Longitude;
                 end
             end
 
@@ -1419,37 +1491,20 @@ classdef dockManualMeasurement_exported < matlab.apps.AppBase
         % Image clicked function: NextSelection, PreviousSelection
         function onStationNavigatorButtonClicked(app, event)
            
-            if isempty(app.callingApp.UITable.Selection)
-                return
-            end
-
-            % As linhas da tabela de estações (PM-RNI) podem estar filtradas e são 
-            % mapeadas em "UserData"; já as da tabela de pontos (demanda externa) 
-            % correspondem diretamente às linhas de "pointsTable".
-            switch app.Context
-                case 'MONITORINGPLAN'
-                    idxStations = app.callingApp.UITable.UserData;
-                case 'EXTERNALREQUEST'
-                    idxStations = 1:height(app.callingApp.UITable.Data);
-            end
-            idxSelectedRow      = app.callingApp.UITable.Selection;
-            idxMaxRow           = height(app.callingApp.UITable.Data);
-
             switch event.Source
                 case app.PreviousSelection
-                    idxNewRowSelection = idxSelectedRow - 1;
+                    step = -1;
                 case app.NextSelection
-                    idxNewRowSelection = idxSelectedRow + 1;
+                    step = 1;
             end
 
-            if idxNewRowSelection < 1
-                idxNewRowSelection = idxMaxRow;
-            elseif idxNewRowSelection > idxMaxRow
-                idxNewRowSelection = 1;
+            % A navegação fica restrita ao tipo do local corrente: estações ou 
+            % pontos críticos.
+            if app.StationId > 0
+                navigateStations(app, step)
+            else
+                navigateCriticalPoints(app, step)
             end
-
-            ipcMainMatlabCallsHandler(app.mainApp, app, 'onStationSelectionChanged', app.Context, idxNewRowSelection)
-            loadSelectedStation(app, idxStations(idxNewRowSelection))
 
         end
 

@@ -437,7 +437,7 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
 
             app.LocationListButton.Enable = measDataNonEmpty;
             app.TableEditionButton.Enable = measDataNonEmpty && tableNonEmpty;
-            app.ManualMeasurementButton.Enable = measDataNonEmpty && rowTableSelected;
+            app.ManualMeasurementButton.Enable = measDataNonEmpty && tableNonEmpty;
             app.AxesMenu.Enable = measDataNonEmpty;% && rowTableSelected;
             app.ExportFilesButton.Enable = measDataNonEmpty;
             app.GenerateReport.Enable = measDataNonEmpty;
@@ -1213,10 +1213,15 @@ classdef winMonitoringPlan_exported < matlab.apps.AppBase
         % Callback function: ManualMeasurementButton, ManualMeasurementMenu
         function onManualMeasurementButtonClicked(app, event)
 
-            if ~isempty(app.UITable.Selection)
+            if ~isempty(app.UITable.Data)
+                if isempty(app.UITable.Selection)
+                    forceTableSelection(app, 1)
+                end
+
                 stationIdx = app.UITable.UserData(app.UITable.Selection);
                 ipcMainMatlabOpenPopupApp(app.mainApp, app, 'ManualMeasurement', app.Context, stationIdx)
             end
+
 
         end
 

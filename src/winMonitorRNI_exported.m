@@ -407,7 +407,7 @@ classdef winMonitorRNI_exported < matlab.apps.AppBase
             arguments
                 app
                 callingApp
-                auxAppName char {mustBeMember(auxAppName, {'ReportLib', 'ListOfLocation', 'StationInfo', 'ManualMeasurement', 'RFDataHubLocation', 'RFDataHubChannelReport', 'TableFilter'})}
+                auxAppName char {mustBeMember(auxAppName, {'ReportLib', 'ListOfLocation', 'StationInfo', 'ManualMeasurement', 'RFDataHubLocation', 'RFDataHubChannelReport', 'TableFilter', 'ExternalData'})}
                 context    char {mustBeMember(context, {'mainApp', 'FILE', 'MONITORINGPLAN', 'EXTERNALREQUEST', 'RFDATAHUB', 'CONFIG'})}
             end
 
@@ -435,6 +435,7 @@ classdef winMonitorRNI_exported < matlab.apps.AppBase
                 popupSpecifications(5, :) = {"RFDataHubChannelReport", 720, 560, true};
                 popupSpecifications(6, :) = {"TableFilter",            518, 376, false};
                 popupSpecifications(7, :) = {"ManualMeasurement",     1120, 572, false};
+                popupSpecifications(8, :) = {"ExternalData",           211, 267, false};
 
                 auxAppNameIdx = find(popupSpecifications.AuxAppName == string(auxAppName), 1);
                 screenWidth = popupSpecifications.Width(auxAppNameIdx);
@@ -464,6 +465,14 @@ classdef winMonitorRNI_exported < matlab.apps.AppBase
                     'context', context, ...
                     'numCanvasElements', ui.countCanvasElements(app.popupCurrentApp.Container) ...
                 ))
+
+                % O CSS do MATLAB impõe largura mínima de 302px aos diálogos, o que 
+                % alarga popups mais estreitos (p.ex. "ExternalData").
+                if ~isFluid
+                    sendEventToHTMLSource(callingApp.jsBackDoor, 'initializeComponents', { ...
+                        struct('appName', auxDockAppName, 'dataTag', [app.popupCurrentApp.GridLayout.UserData.id '_dialog'], 'style', struct('minWidth', sprintf('%dpx', screenWidth))) ...
+                    });
+                end
 
                 app.popupCurrentApp.GridLayout.UserData.auxDockAppName = auxDockAppName;
                 callingApp.popupContainer.UserData.auxDockAppName = auxDockAppName;
